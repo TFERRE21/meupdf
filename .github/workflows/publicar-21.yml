@@ -1,0 +1,31 @@
+name: Publicar Meu PDF 2.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publicar-21.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: TFERRE21/meupdf
+    steps:
+      - name: Validar pacote assinado, publicar e conferir download
+        run: |
+          set -euo pipefail
+          apk=MeuPDF-2.1.apk
+          sha=09c71bbe89f55a9cfa9631c00648d6a6b08bc51fec131653bb3e9d5d5fac9d31
+          gh api repos/TFERRE21/meupdf/git/blobs/71229175743f10668113516ced8d206ba6f83c54 --jq .content | base64 -d > "$apk"
+          echo "$sha  $apk" | sha256sum -c -
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          apksigner verify --print-certs "$apk" | grep -F 2858eb5f6867da45f8eaa08ef443ea42f568366a39ffe5cbf930e500edb638cc
+          aapt dump badging "$apk" > package.txt
+          grep -F "package: name='br.meupdf.leitor' versionCode='4' versionName='2.1'" package.txt
+          if ! gh release view v2.1 >/dev/null 2>&1; then
+            gh release create v2.1 "$apk" --target 73a8974f49fa470a080b47830b0c8c393578a4dc --title "Meu PDF 2.1" --notes "Nova tela inicial, progresso de leitura e centralização por PDF. Salve as anotações antes de atualizar."
+          fi
+          curl -fsSL --retry 4 --retry-all-errors https://github.com/TFERRE21/meupdf/releases/download/v2.1/MeuPDF-2.1.apk -o downloaded.apk
+          echo "$sha  downloaded.apk" | sha256sum -c -
