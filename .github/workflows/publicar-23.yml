@@ -1,0 +1,31 @@
+name: Publicar Meu PDF 2.3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publicar-23.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: TFERRE21/meupdf
+    steps:
+      - name: Validar pacote assinado, publicar e conferir download
+        run: |
+          set -euo pipefail
+          apk=MeuPDF-2.3.apk
+          sha=676d2e9b8a2fd9d731f3c35d5ecf90f4de98ae3ea766149009a10a270a75ba0e
+          gh api repos/TFERRE21/meupdf/git/blobs/6482255b566ac5cb20791ecf8a5b185c93577c7a --jq .content | base64 -d > "$apk"
+          echo "$sha  $apk" | sha256sum -c -
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          apksigner verify --print-certs "$apk" | grep -F 2858eb5f6867da45f8eaa08ef443ea42f568366a39ffe5cbf930e500edb638cc
+          aapt dump badging "$apk" > package.txt
+          grep -F "package: name='br.meupdf.leitor' versionCode='6' versionName='2.3'" package.txt
+          if ! gh release view v2.3 >/dev/null 2>&1; then
+            gh release create v2.3 "$apk" --target 3527c32a5254619f63a6bd572e83e72799ff1486 --title "Meu PDF 2.3" --notes "Modo Pregação com alto contraste, tela acesa, texto ampliado e teclas de volume. Salve as anotações antes de atualizar."
+          fi
+          curl -fsSL --retry 4 --retry-all-errors https://github.com/TFERRE21/meupdf/releases/download/v2.3/MeuPDF-2.3.apk -o downloaded.apk
+          echo "$sha  downloaded.apk" | sha256sum -c -
