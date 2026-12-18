@@ -11,3 +11,5 @@ zipalign -f 4 base.apk aligned.apk
 keytool -genkeypair -alias teste -keystore teste.jks -storepass android -keypass android -keyalg RSA -validity 3650 -dname CN=MeuPDF
 apksigner sign --ks teste.jks --ks-pass pass:android --out MeuPDF.apk aligned.apk
 apksigner verify --verbose MeuPDF.apk
+
+cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" .
