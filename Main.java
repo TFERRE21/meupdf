@@ -33,7 +33,6 @@ public class Main extends Activity {
     String day="day"+today(),subject="study:"+db.getString(id+"folder","Geral");
     int t=db.getInt(day,0)+1;
     db.edit().putInt(day,t).putInt(subject,db.getInt(subject,0)+1).putInt(id+"pos",index).apply();
-    if(t==60*db.getInt("goal",30))toast("Meta diária concluída!");
     seconds++;
    }
    if(speed>0&&mode==0){pages.smoothScrollBy(dp(speed),995);if(!pages.canScrollVertically(1))speed=0;}
@@ -56,6 +55,69 @@ public class Main extends Activity {
   ScrollView sc=new ScrollView(this);sc.addView(v);
   new AlertDialog.Builder(this).setTitle(title).setView(sc).setPositiveButton("Fechar",null).show();
  }
+ void manage(String a){
+  if(busy||!db.contains("name:"+a))return;
+  String name=db.getString("name:"+a,"Documento");
+  menu(name,new String[]{"Abrir","Renomear na biblioteca",db.getBoolean(a+"star",false)?"Remover dos favoritos":"Adicionar aos favoritos","Informações","Excluir do Meu PDF"},i->{
+   if(i==0){resumeDoc(a);return;}
+   if(i==1)ask("Renomear na biblioteca",name,s->{
+    db.edit().putString("name:"+a,s).apply();if(id.equals(a))title.setText(s);if(home.isShown())dashboard();
+   });
+   if(i==2){db.edit().putBoolean(a+"star",!db.getBoolean(a+"star",false)).apply();if(home.isShown())dashboard();}
+   if(i==3)report(name,"Páginas: "+db.getInt(a+"total",0)+"\nPasta: "+db.getString(a+"folder","Geral")+"\nTamanho: "+android.text.format.Formatter.formatFileSize(this,new File(getFilesDir(),a+".pdf").length())+"\nÚltima abertura: "+java.text.DateFormat.getDateTimeInstance().format(new Date(db.getLong(a+"time",0))));
+   if(i==4)new AlertDialog.Builder(this).setTitle("Excluir do Meu PDF?").setMessage(name+"\n\nA cópia salva no app, suas anotações, marcadores e revisões serão apagados. O original externo e os backups serão preservados. Esta ação é permanente.").setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(d,w)->removeDoc(a)).show();
+  });
+ }
+ void removeDoc(String a){
+  if(busy||!a.matches("[0-9a-f]{1,64}")||!db.contains("name:"+a))return;
+  File f=new File(getFilesDir(),a+".pdf");
+  if(f.exists()&&!f.delete()){toast("Não foi possível excluir a cópia.");return;}
+  boolean active=a.equals(id);
+  if(active){
+   stopVoice();speed=0;PdfRenderer old=pdf;pdf=null;if(old!=null)queue.execute(old::close);
+   id="";history="";count=0;index=0;cache.evictAll();marks.clear();undo.clear();redo.clear();
+   title.setText("Meu PDF");counter.setText("Meu PDF");progress.setProgress(0);focus(false);
+  }
+  SharedPreferences.Editor edit=db.edit();String next="";long latest=-1;
+  for(String k:db.getAll().keySet()){
+   if(k.equals("name:"+a)||k.equals("align"+a)||k.startsWith("review:")&&k.length()>17&&k.substring(17).startsWith(a+":")||k.matches(a+"(star|folder|time|total|pos|marks|pin[0-9]+)"))edit.remove(k);
+   if(k.startsWith("name:")&&!k.equals("name:"+a)){
+    String b=k.substring(5);long t=db.getLong(b+"time",0);if(t>latest){latest=t;next=b;}
+   }
+  }
+  if(a.equals(db.getString("last",""))){if(next.isEmpty())edit.remove("last");else edit.putString("last",next);}
+  edit.apply();if(active||home.isShown())dashboard();toast("Cópia excluída do Meu PDF");
+ }
+ void awake(){shell.setKeepScreenOn(pdf!=null&&!home.isShown()&&db.getBoolean("awake",false));}
+ void thumbnails(){
+  PdfRenderer source=pdf;if(source==null)return;
+  GridView grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(104));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setPadding(dp(8),dp(8),dp(8),dp(8));grid.setVerticalSpacing(dp(8));grid.setHorizontalSpacing(dp(8));grid.setBackgroundColor(0xffedf2f7);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Ir para página").setView(grid).setNegativeButton("Fechar",null).create();
+  java.util.concurrent.atomic.AtomicBoolean closed=new java.util.concurrent.atomic.AtomicBoolean();
+  dialog.setOnDismissListener(d->closed.set(true));
+  final int total=count;
+  grid.setAdapter(new BaseAdapter(){
+   public int getCount(){return total;}
+   public Object getItem(int i){return i;}
+   public long getItemId(int i){return i;}
+   public View getView(int i,View old,ViewGroup parent){
+    LinearLayout cell=new LinearLayout(Main.this);cell.setOrientation(1);cell.setBackground(shape(10,i==index?mint:Color.WHITE));cell.setPadding(dp(5),dp(6),dp(5),0);
+    ImageView preview=new ImageView(Main.this);cell.addView(preview,-1,dp(120));label(cell,""+(i+1),14,navy,true).setGravity(Gravity.CENTER);
+    cell.setOnClickListener(v->{dialog.dismiss();go(i);});
+    cell.post(()->{if(!isDestroyed()&&!closed.get()&&cell.isAttachedToWindow())queue.execute(()->{
+     if(closed.get()||source!=pdf)return;
+     try(PdfRenderer.Page p=source.openPage(i)){
+      float ratio=300f/Math.max(p.getHeight(),p.getWidth());
+      Bitmap b=Bitmap.createBitmap(Math.max(1,(int)(ratio*p.getWidth())),Math.max(1,(int)(ratio*p.getHeight())),Bitmap.Config.ARGB_8888);
+      b.eraseColor(Color.WHITE);p.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+      runOnUiThread(()->{if(!closed.get()&&cell.isAttachedToWindow())preview.setImageBitmap(b);});
+     }catch(Exception ignored){}
+    });});
+    return cell;
+   }
+  });
+  dialog.show();grid.setSelection(index);
+ }
  void library(String filter){
   ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();
   for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
@@ -68,7 +130,8 @@ public class Main extends Activity {
    labels.add((star?"★  ":"")+db.getString("name:"+a,"")+"\n"+folder+"   ·   "+n+"/"+total+"   ·   "+n*100/total+"%");shown.add(a);
   }
   if(shown.isEmpty()){toast("Nenhum PDF encontrado. Use Abrir PDF.");return;}
-  menu("Biblioteca • recentes",labels.toArray(new String[0]),i->open(Uri.fromFile(new File(getFilesDir(),shown.get(i)+".pdf"))));
+  AlertDialog libraryDialog=new AlertDialog.Builder(this).setTitle("Biblioteca • segure para opções").setItems(labels.toArray(new String[0]),(d,i)->resumeDoc(shown.get(i))).setNegativeButton("Fechar",null).show();
+  libraryDialog.getListView().setOnItemLongClickListener((v,row,i,l)->{libraryDialog.dismiss();manage(shown.get(i));return true;});
  }
  String snapshot(){
   org.json.JSONArray all=new org.json.JSONArray();
@@ -137,7 +200,7 @@ public class Main extends Activity {
   if(nums.isEmpty())toast("Lista vazia");else menu(notes?"Anotações":"Marcadores",labels.toArray(new String[0]),i->go(nums.get(i)));
  }
  void stats(){
-  StringBuilder b=new StringBuilder("Hoje: "+db.getInt("day"+today(),0)/60+" / "+db.getInt("goal",30)+" min\nSessão: "+seconds/60+" min "+seconds%60+" s\n");
+  StringBuilder b=new StringBuilder("Hoje: "+db.getInt("day"+today(),0)/60+" min\nSessão: "+seconds/60+" min "+seconds%60+" s\n");
   for(String k:db.getAll().keySet()){
    if(k.startsWith("study:"))b.append("\n"+k.substring(6)+" • "+db.getInt(k,0)/60+" min");
    if(k.startsWith("review:"))b.append("\n"+k.substring(7,17)+" • "+db.getString(k,""));
@@ -202,9 +265,7 @@ public class Main extends Activity {
    LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(52),1);l.topMargin=dp(13);if(j>0)l.leftMargin=dp(7);t.setLayoutParams(l);
    t.setOnClickListener(v->{if(!busy){if(k==0)top.getChildAt(0).performClick();else library(k==1?"":"*");}});
   }
-  LinearLayout goal=panel(body,0,card);int minutes=db.getInt("day"+today(),0)/60,target=db.getInt("goal",30);
-  label(goal,"Meta de hoje     •     "+minutes+" / "+target+" min",15,fg,true);
-  meter(goal,minutes*100/Math.max(1,target),12,0xff10ae91);goal.setOnClickListener(v->stats());
+
   label(body,"\nRecentes",19,fg,true);
   ArrayList<String> ids=new ArrayList<>();for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
   ids.sort((a,b)->Long.compare(db.getLong(b+"time",0),db.getLong(a+"time",0)));
@@ -214,10 +275,12 @@ public class Main extends Activity {
    TextView doc=label(item,(db.getBoolean(a+"star",false)?"★  ":"")+db.getString("name:"+a,"PDF"),16,fg,true);doc.setSingleLine();doc.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
    label(item,db.getString(a+"folder","Geral")+"   •   Página "+(db.getInt(a+"pos",0)+1)+" / "+db.getInt(a+"total",1),13,soft,false);
    item.setOnClickListener(v->{if(!busy)resumeDoc(a);});
+   item.setOnLongClickListener(v->{manage(a);return true;});
+   TextView more=label(item,"Opções   ⋯",14,dark?mint:0xff006b59,true);more.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);more.setMinHeight(dp(38));more.setOnClickListener(v->manage(a));
   }
-  shell.addView(home,-1,-1);
+  shell.addView(home,-1,-1);awake();
  }
- void resumeDoc(String a){if(id.equals(a)){home.setVisibility(8);return;}open(Uri.fromFile(new File(getFilesDir(),a+".pdf")));}
+ void resumeDoc(String a){if(id.equals(a)){home.setVisibility(8);awake();return;}open(Uri.fromFile(new File(getFilesDir(),a+".pdf")));}
  void alignMenu(){
   String[] names={"Centralizar conteúdo","Página inteira","Ajustar à largura","Centralizar novamente"};
   String[] desc={"Reduz as margens brancas e alinha o texto ao centro.","Mostra a folha completa no centro da tela.","Usa a largura disponível sem cortar as bordas.","Remove o zoom e o deslocamento manual."};
@@ -240,15 +303,17 @@ public class Main extends Activity {
  }
  void optionGroups(String unused,String[] names,java.util.function.IntConsumer action){
   String[] groups={"Biblioteca","Leitura e voz","Anotações","Estudo e IA","Backup e atualização"};
-  int[][] ids={{0,1,2,11,12},{7,8,9,10,20,21},{13,14,15},{3,4,16,17,18},{5,6,19}};
-  menu("Meu PDF   •   2.1",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
+  int[][] ids={{0,1,2,22,11,12},{23,4,24,7,8,9,10,20,21},{13,14,15},{3,16,17,18},{5,6,19}};
+  menu("Meu PDF   •   2.2",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
  }
  void options(){
-  optionGroups("Meu PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões","Meta diária","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz"},i->{
-   if(i>=8&&(pdf==null||home.isShown())){toast("Abra um PDF primeiro");return;}
+  optionGroups("Meu PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões",db.getBoolean("awake",false)?"Permitir que a tela apague":"Manter a tela acesa ao ler","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz","Gerenciar PDF aberto","Miniaturas de páginas",db.getBoolean("hide",true)?"Manter controles ao rolar":"Ocultar controles ao rolar"},i->{
+   if(i>=8&&i!=24&&(pdf==null||home.isShown())){toast("Abra um PDF primeiro");return;}
    switch(i){
     case 0:library("");break;case 1:library("*");break;case 2:ask("Pasta","Matéria",this::library);break;
-    case 3:stats();break;case 4:ask("Meta","Minutos por dia",q->{try{db.edit().putInt("goal",Math.min(1440,Math.max(1,Integer.parseInt(q)))).apply();}catch(Exception e){toast("Digite um número");}});break;
+    case 3:stats();break;case 4:db.edit().putBoolean("awake",!db.getBoolean("awake",false)).apply();awake();toast(db.getBoolean("awake",false)?"Tela acesa durante a leitura":"Tempo de tela do sistema");break;
+    case 22:manage(id);break;case 23:thumbnails();break;
+    case 24:db.edit().putBoolean("hide",!db.getBoolean("hide",true)).apply();toast(db.getBoolean("hide",true)?"Ocultar após rolar":"Controles fixos ao rolar");break;
     case 5:checkUpdate();break;
     case 6:startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"),4);break;
     case 7:menu("Tema",new String[]{"Claro","Sépia","Escuro"},n->{tone=n;db.edit().putInt("tone",n).apply();theme();});break;
@@ -485,7 +550,7 @@ public class Main extends Activity {
    EditText e=new EditText(this);e.setInputType(2);
    new AlertDialog.Builder(this).setTitle("Ir para página").setView(e).setPositiveButton("Ir",(d,w)->{try{go(Integer.parseInt(e.getText().toString())-1);}catch(Exception ex){toast("Página inválida");}}).show();
   });
-  button(nav,"Avançar  ›",()->go(index+1));setContentView(outer);
+  button(nav,"Páginas",this::thumbnails);button(nav,"Avançar  ›",()->go(index+1));setContentView(outer);
   tools.setBackground(shape(19,navy));tools.setPadding(dp(5),dp(4),dp(5),dp(4));
   for(int i=0;i<top.getChildCount();i++){
    Button b=(Button)top.getChildAt(i);b.setBackground(shape(12,i==0?0xff087965:0xff1e3951));
@@ -494,7 +559,11 @@ public class Main extends Activity {
   counter.setBackground(shape(20,0xff20445b));counter.setTextColor(mint);
   dashboard();
   pages.setOnScrollListener(new AbsListView.OnScrollListener(){
-   public void onScrollStateChanged(AbsListView v,int state){}
+   boolean dragged;
+   public void onScrollStateChanged(AbsListView v,int state){
+    if(state==1)dragged=true;
+    if(state==0&&dragged){dragged=false;if(db.getBoolean("hide",true)&&!busy&&pdf!=null&&!focus&&!tools.isShown()&&!home.isShown())pages.post(()->{if(!busy&&pdf!=null&&!focus&&!tools.isShown()&&!home.isShown())focus(true);});}
+   }
    public void onScroll(AbsListView v,int first,int visible,int total){
     if(count==0||visible==0||busy)return;
     index=first;
@@ -507,7 +576,7 @@ public class Main extends Activity {
   
  }
  void select(int n){pages.setPadding(0,0,0,tools.getVisibility()==0?dp(62):0);mode=n;if(n>=4)toast(new String[]{"Borracha","Seta","Círculo","Retângulo","Assinatura","Grifo alinhado"}[n-4]);for(int i=0;i<4;i++)tools.getChildAt(i).setBackground(shape(15,i==n?0xff00796b:navy));}
- void focus(boolean on){tools.setVisibility(8);focus=on;header.setVisibility(on?8:0);progress.setVisibility(on?8:0);nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);refresh();if(on)toast("Toque no centro para sair da leitura");}
+ void focus(boolean on){boolean toggle=focus!=on&&count>0;int first=pages.getFirstVisiblePosition();View row=pages.getChildAt(0);int offset=row==null?0:row.getTop();tools.setVisibility(8);focus=on;header.setVisibility(on?8:0);progress.setVisibility(on?8:0);nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);if(toggle&&alignment!=1){pages.requestLayout();pages.setSelectionFromTop(first,offset);}else refresh();if(on&&!db.getBoolean("hint",false)){toast("Toque na página para mostrar os controles");db.edit().putBoolean("hint",true).apply();}}
  void confirm(Runnable r){if(!dirty)r.run();else new AlertDialog.Builder(this).setMessage("Descartar alterações sem salvar?").setPositiveButton("Descartar",(d,w)->r.run()).setNegativeButton("Cancelar",null).show();}
  public void onBackPressed(){if(busy)return;if(home.isShown()){finish();return;}if(focus)focus(false);else if(tools.isShown()){tools.setVisibility(8);select(0);}else dashboard();}
  protected void onActivityResult(int req,int result,Intent data){
@@ -541,7 +610,7 @@ public class Main extends Activity {
    try{first=render(next,0);}catch(RuntimeException e){next.close();throw e;}
    runOnUiThread(()->{if(isDestroyed()){next.close();return;}PdfRenderer previous=pdf;pdf=next;if(previous!=null)queue.execute(previous::close);count=next.getPageCount();id=uid;history="";index=Math.min(count-1,db.getInt(id+"pos",0));edited=-1;marks.clear();undo.clear();redo.clear();
    db.edit().putString("last",id).putString("name:"+id,db.getString("name:"+id,name)).putLong(id+"time",System.currentTimeMillis()).putInt(id+"total",count).apply();
-   restore(backupData!=null?backupData:db.getString(id+"marks","[]"));if(backupData!=null)db.edit().putString(id+"marks",snapshot()).apply();dirty=false;cache.evictAll();cache.put(0,first);home.setVisibility(8);Main.this.title.setText(db.getString("name:"+id,name));alignment=db.getInt("align"+id,0);progress.setProgress((index+1)*100/count);focus(false);});
+   restore(backupData!=null?backupData:db.getString(id+"marks","[]"));if(backupData!=null)db.edit().putString(id+"marks",snapshot()).apply();dirty=false;cache.evictAll();cache.put(0,first);home.setVisibility(8);awake();Main.this.title.setText(db.getString("name:"+id,name));alignment=db.getInt("align"+id,0);progress.setProgress((index+1)*100/count);focus(false);});
   }catch(IOException e){throw new RuntimeException(e);}
  });}
  void go(int i){if(i>=0&&i<count){index=i;pages.setSelectionFromTop(i,0);}}
@@ -673,7 +742,7 @@ public class Main extends Activity {
      }else if(m!=null&&mode==4){for(int j=list().size()-1;j>=0;j--)if(list().get(j).hit(a,b,dp(10)/s)){before();list().remove(j);autosave();break;}}
      else if(m!=null&&mode==9){smart(number,m,page.getWidth(),page.getHeight());}
      else if(m!=null){before();list().add(m);autosave();}
-     else if(focus&&Math.hypot(x-startX,y-startY)<dp(8))focus(false);
+     else if(mode==0&&!tools.isShown()&&Math.hypot(x-startX,y-startY)<dp(8))pages.post(()->{if(!busy&&pdf!=null&&!home.isShown())focus(!focus);});
     }
    }
    invalidate();return true;
