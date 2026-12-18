@@ -1,0 +1,52 @@
+name: Oolivo PDF AAB
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'res/**', '*.gradle', 'gradle.properties', '.github/workflows/oolivo.yml']
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: gradle bundleRelease --stacktrace
+      - name: Assinar quando configurado
+        if: github.ref == 'refs/heads/main'
+        env:
+          STORE: ${{ secrets.OOLIVO_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.OOLIVO_STORE_PASSWORD }}
+          ALIAS_NAME: ${{ secrets.OOLIVO_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.OOLIVO_KEY_PASSWORD }}
+        run: |
+          set -eu
+          mkdir -p out
+          cp build/outputs/bundle/release/*.aab out/Oolivo-unsigned.aab
+          if [ -z "$STORE" ]; then
+            echo "::warning::Sem chave de upload. Bundle somente para conferência."
+            exit 0
+          fi
+          umask 077
+          ks=$(mktemp)
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$ks"
+          jarsigner -keystore "$ks" -storepass:env PASS -keypass:env KEY_PASS -signedjar out/Oolivo-PDF.aab out/Oolivo-unsigned.aab "$ALIAS_NAME"
+          jarsigner -verify -verbose out/Oolivo-PDF.aab > verify.txt
+          grep -F 'jar verified.' verify.txt
+          rm out/Oolivo-unsigned.aab
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: Oolivo-PDF
+          path: out/*.aab
+          if-no-files-found: error
