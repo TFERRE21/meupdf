@@ -72,7 +72,7 @@ public class Main extends Activity {
  }
  String snapshot(){
   org.json.JSONArray all=new org.json.JSONArray();
-  for(int p:marks.keySet())for(Mark m:marks.get(p))all.put(new org.json.JSONArray().put(p).put(m.type).put(m.pen.getColor()).put(""+m.pen.getStrokeWidth()).put(""+m.pen.getTextSize()).put(m.text==null?"":m.text).put(new org.json.JSONArray(m.points)));
+  for(int p:marks.keySet())for(Mark m:marks.get(p))all.put(new org.json.JSONArray().put(p).put(m.type).put(m.pen.getColor()).put(""+m.pen.getStrokeWidth()).put(""+m.pen.getTextSize()).put(m.text==null?"":m.text).put(new org.json.JSONArray(m.points)).put(m.label));
   return all.toString();
  }
  void restore(String data){
@@ -81,7 +81,7 @@ public class Main extends Activity {
    for(int i=0;i<all.length();i++){
     org.json.JSONArray row=all.getJSONArray(i),pts=row.getJSONArray(6);
     Mark m=new Mark((float)pts.getDouble(0),(float)pts.getDouble(1),row.getInt(1),1);
-    m.pen.setColor(row.getInt(2));m.pen.setStrokeWidth((float)row.getDouble(3));m.pen.setTextSize((float)row.getDouble(4));
+    m.label=row.optString(7,"");m.pen.setColor(row.getInt(2));m.pen.setStrokeWidth((float)row.getDouble(3));m.pen.setTextSize((float)row.getDouble(4));
     if(!row.getString(5).isEmpty())m.text=row.getString(5);
     for(int j=2;j<pts.length();j+=2)m.move((float)pts.getDouble(j),(float)pts.getDouble(j+1));
     marks.computeIfAbsent(row.getInt(0),k->new ArrayList<>()).add(m);
@@ -91,8 +91,35 @@ public class Main extends Activity {
  void before(){if(undo.size()>=18)undo.removeLast();undo.push(snapshot());redo.clear();}
  void autosave(){db.edit().putString(id+"marks",snapshot()).apply();pages.invalidateViews();}
  void rewind(Deque<String> from,Deque<String> to){if(from.isEmpty()){toast("Sem alterações");return;}to.push(snapshot());restore(from.pop());autosave();}
+ void smart(int p,Mark mark,int width,int height){
+  work(()->{
+   try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(new File(getFilesDir(),id+".pdf"))){
+    ArrayList<com.tom_roush.pdfbox.text.TextPosition> glyphs=new ArrayList<>();
+    com.tom_roush.pdfbox.text.PDFTextStripper strip=new com.tom_roush.pdfbox.text.PDFTextStripper(){
+     protected void writeString(String text,List<com.tom_roush.pdfbox.text.TextPosition> positions){glyphs.addAll(positions);}
+    };
+    strip.setStartPage(p+1);strip.setEndPage(p+1);strip.getText(doc);
+    float end=mark.points.get(mark.points.size()-2),left=Math.min(mark.x,end),right=Math.max(mark.x,end),distance=Float.MAX_VALUE;
+    float line=0,high=0;
+    for(com.tom_roush.pdfbox.text.TextPosition g:glyphs){
+     float y=(g.getYDirAdj()-g.getHeightDir()/2)*height/g.getPageHeight();
+     float x=g.getXDirAdj()*width/g.getPageWidth();
+     if(x>=left-12&&x<=right+12&&Math.abs(y-mark.y)<distance){line=y;distance=Math.abs(y-mark.y);high=g.getHeightDir()*height/g.getPageHeight();}
+    }
+    if(distance<Math.max(10,high*1.7)){
+     StringBuilder label=new StringBuilder();
+     for(com.tom_roush.pdfbox.text.TextPosition g:glyphs){
+      float y=(g.getYDirAdj()-g.getHeightDir()/2)*height/g.getPageHeight(),x=g.getXDirAdj()*width/g.getPageWidth();
+      if(x>=left-2&&x<=right+2&&Math.abs(y-line)<Math.max(3,high*.6))label.append(g.getUnicode());
+     }
+     mark.label=label.toString();mark.y=line;mark.points.set(1,line);mark.pen.setStrokeWidth(Math.max(3,high*1.35f));mark.move(end,line);
+    }
+   }catch(Exception|LinkageError ignored){}
+   runOnUiThread(()->{before();marks.computeIfAbsent(p,k->new ArrayList<>()).add(mark);autosave();});
+  });
+ }
  void pens(){
-  menu("Ferramentas",new String[]{"Borracha • toque no traço","Seta","Círculo","Retângulo","Assinar à mão","Cor","Espessura","Desfazer","Refazer","Grifo reto"},i->{
+  menu("Ferramentas",new String[]{"Borracha • toque no traço","Seta","Círculo","Retângulo","Assinar à mão","Cor","Espessura","Desfazer","Refazer","Grifo alinhado ao texto"},i->{
    if(i<5)select(4+i);
    if(i==5)menu("Cor",new String[]{"Amarelo","Verde","Rosa","Azul","Preto"},n->ink=new int[]{0xffffcd21,0xff31c583,0xffff5488,0xff2264cb,0xff101828}[n]);
    if(i==6)menu("Traço",new String[]{"Fino","Médio","Grosso"},n->weight=new int[]{2,4,7}[n]);
@@ -104,7 +131,7 @@ public class Main extends Activity {
   for(int i=0;i<count;i++){
    if(!notes&&db.getBoolean(id+"pin"+i,false)){nums.add(i);labels.add("Página "+(i+1));}
    if(notes&&marks.containsKey(i))for(Mark m:marks.get(i)){
-    nums.add(i);labels.add("Pág. "+(i+1)+"  •  "+(m.text!=null?m.text:m.type==1||m.type==9?"Grifo":"Desenho"));
+    nums.add(i);labels.add("Pág. "+(i+1)+"  •  "+(m.text!=null?m.text:!m.label.isEmpty()?m.label:m.type==1||m.type==9?"Grifo":"Desenho"));
    }
   }
   if(nums.isEmpty())toast("Lista vazia");else menu(notes?"Anotações":"Marcadores",labels.toArray(new String[0]),i->go(nums.get(i)));
@@ -223,7 +250,12 @@ public class Main extends Activity {
    if(ready&&voice.getVoices()!=null)for(android.speech.tts.Voice a:voice.getVoices())if(a.getLocale().getLanguage().equals("pt")){voices.add(a);labels.add(a.getName()+(a.isNetworkConnectionRequired()?" • online":""));}
    menu("Vozes em português",labels.toArray(new String[0]),i->{voice.setVoice(voices.get(i));voice.speak("Olá, vamos estudar?",0,null,"teste");});
   });
-  Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);dialog.setContentView(box);dialog.show();
+  Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);LinearLayout turn=new LinearLayout(this);box.addView(turn,-1,dp(46));
+  int current=index;
+  button(turn,"‹ Anterior",()->{if(current>0){dialog.dismiss();go(current-1);extract(current-1,this::reader);}});
+  button(turn,"Fechar",dialog::dismiss);
+  button(turn,"Próxima ›",()->{if(current+1<count){dialog.dismiss();go(current+1);extract(current+1,this::reader);}});
+  dialog.setContentView(box);dialog.show();
  }
  void ai(String t){
   if(key.isEmpty()){ask("Groq • chave apenas nesta sessão","Chave API Groq",s->{key=s;ai(t);});return;}
@@ -286,6 +318,7 @@ public class Main extends Activity {
    public long getItemId(int p){return p;}
    public View getView(int p,View old,ViewGroup parent){
     Sheet v=old instanceof Sheet?(Sheet)old:new Sheet();
+    if(isDestroyed())return v;
     if(v.number==p&&v.doc==pdf)return v;
     v.doc=pdf;v.number=p;v.page=cache.get(p);v.active=null;v.failed=false;
     if(v.page!=null)v.reset();
@@ -329,7 +362,7 @@ public class Main extends Activity {
   db=getSharedPreferences("library",0);tone=db.getInt("tone",0);
   com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
   voice=new android.speech.tts.TextToSpeech(this,status->{if(status==0&&voice!=null)ready=voice.setLanguage(new Locale("pt","BR"))>=0;});
-  timer.postDelayed(tick,1000);
+  timer.postDelayed(tick,1000);int due=0;for(String k:db.getAll().keySet())if(k.startsWith("review:"+today()))due++;if(due>0)toast("Revisões de hoje: "+due+" • Menu > Tempo e revisões");
   root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xffeaf1f4);
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   top=bar();
@@ -338,12 +371,15 @@ public class Main extends Activity {
   button(top,"Editar",()->{if(pdf!=null){tools.setVisibility(tools.isShown()?8:0);select(0);}});
   button(top,"Salvar",()->{if(pdf!=null)startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"MeuPDF-anotado.pdf"),2);});
   button(top,"Menu",this::options);
-  tools=bar();
+  tools=bar();root.removeView(tools);
   String[] names={"Mover","Grifar","Caneta","Texto"};
   for(int i=0;i<4;i++){int n=i;button(tools,names[i],()->select(n));}
   button(tools,"Mais",this::pens);
   tools.setVisibility(8);
-  pages=new ListView(this);pages.setDivider(null);pages.setSelector(android.R.color.transparent);root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
+  pages=new ListView(this);pages.setDivider(null);pages.setSelector(android.R.color.transparent);FrameLayout surface=new FrameLayout(this);root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));surface.addView(pages,-1,-1);
+  FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-1,dp(48),Gravity.BOTTOM);
+  floating.setMargins(dp(8),0,dp(8),dp(8));tools.setElevation(dp(8));surface.addView(tools,floating);
+  tools.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->pages.setPadding(0,0,0,tools.isShown()?dp(62):0));
   nav=bar();button(nav,"‹  Voltar",()->go(index-1));
   counter=button(nav,"Meu PDF",()->{
    if(pdf==null)return;
@@ -360,12 +396,12 @@ public class Main extends Activity {
     counter.setText((index+1)+" / "+count);
    }
   });refresh();theme();checkUpdate(true);
-  if(Intent.ACTION_VIEW.equals(getIntent().getAction()))open(getIntent().getData());
-  else if(Intent.ACTION_SEND.equals(getIntent().getAction()))open((Uri)getIntent().getParcelableExtra(Intent.EXTRA_STREAM));
+  if(Intent.ACTION_VIEW.equals(getIntent().getAction())&&"content".equals(getIntent().getScheme()))open(getIntent().getData());
+  else if(Intent.ACTION_SEND.equals(getIntent().getAction())){Object source=getIntent().getParcelableExtra(Intent.EXTRA_STREAM);if(source instanceof Uri&&"content".equals(((Uri)source).getScheme()))open((Uri)source);}
   else if(db.contains("last"))library("");
  }
- void select(int n){mode=n;for(int i=0;i<4;i++)tools.getChildAt(i).setBackgroundColor(i==n?0xff00796b:0xff102438);}
- void focus(boolean on){focus=on;nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);refresh();if(on)toast("Toque no centro para sair da leitura");}
+ void select(int n){pages.setPadding(0,0,0,tools.getVisibility()==0?dp(62):0);mode=n;if(n>=4)toast(new String[]{"Borracha","Seta","Círculo","Retângulo","Assinatura","Grifo alinhado"}[n-4]);for(int i=0;i<4;i++)tools.getChildAt(i).setBackgroundColor(i==n?0xff00796b:0xff102438);}
+ void focus(boolean on){tools.setVisibility(8);focus=on;nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);refresh();if(on)toast("Toque no centro para sair da leitura");}
  void confirm(Runnable r){if(!dirty)r.run();else new AlertDialog.Builder(this).setMessage("Descartar alterações sem salvar?").setPositiveButton("Descartar",(d,w)->r.run()).setNegativeButton("Cancelar",null).show();}
  public void onBackPressed(){if(busy)return;if(focus)focus(false);else if(tools.isShown()){tools.setVisibility(8);select(0);}else confirm(this::finish);}
  protected void onActivityResult(int req,int result,Intent data){
@@ -445,7 +481,7 @@ public class Main extends Activity {
    RectF box=new RectF();if(text!=null)box.set(x,y-pen.getTextSize(),x+pen.measureText(text),y);else path.computeBounds(box,true);
    box.inset(-radius,-radius);return box.contains(a,b);
   }
-  Path path=new Path();Paint pen=new Paint(3);float x,y;String text;
+  Path path=new Path();Paint pen=new Paint(3);float x,y;String text;String label="";
   Mark(float a,float b,int type,float scale){
    this.type=type;points.add(a);points.add(b);x=a;y=b;path.moveTo(a,b);pen.setColor(type==1||type==9?(ink&0xffffff)|0x77000000:ink==0xffffcd21?0xff1754bc:ink);
    pen.setStyle(type==3?Paint.Style.FILL:Paint.Style.STROKE);pen.setStrokeCap(Paint.Cap.ROUND);
@@ -529,6 +565,7 @@ public class Main extends Activity {
        m.text=input.getText().toString();if(!m.text.trim().isEmpty()){before();list().add(m);autosave();}
       }).setNegativeButton("Cancelar",null).show();
      }else if(m!=null&&mode==4){for(int j=list().size()-1;j>=0;j--)if(list().get(j).hit(a,b,dp(10)/s)){before();list().remove(j);autosave();break;}}
+     else if(m!=null&&mode==9){smart(number,m,page.getWidth(),page.getHeight());}
      else if(m!=null){before();list().add(m);autosave();}
      else if(focus&&Math.hypot(x-startX,y-startY)<dp(8))focus(false);
     }
