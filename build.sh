@@ -1,5 +1,5 @@
 set -eu
-sdkmanager "platforms;android-35" "build-tools;35.0.0"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
 jar="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir -p classes dex
