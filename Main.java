@@ -80,7 +80,7 @@ public class Main extends Activity {
   }
   SharedPreferences.Editor edit=db.edit();String next="";long latest=-1;
   for(String k:db.getAll().keySet()){
-   if(k.equals("name:"+a)||k.equals("align"+a)||k.startsWith("review:")&&k.length()>17&&k.substring(17).startsWith(a+":")||k.matches(a+"(star|folder|time|total|pos|marks|pin[0-9]+)"))edit.remove(k);
+   if(k.equals("name:"+a)||k.equals("align"+a)||k.startsWith("review:")&&k.length()>17&&k.substring(17).startsWith(a+":")||k.matches(a+"(star|folder|time|total|pos|marks|pin[0-9]+|sermonpage|sermontop)"))edit.remove(k);
    if(k.startsWith("name:")&&!k.equals("name:"+a)){
     String b=k.substring(5);long t=db.getLong(b+"time",0);if(t>latest){latest=t;next=b;}
    }
@@ -295,16 +295,111 @@ public class Main extends Activity {
   ScrollView sc=new ScrollView(this);sc.addView(box);dialog.setContentView(sc);dialog.show();
   dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));dialog.getWindow().setGravity(Gravity.BOTTOM);dialog.getWindow().setLayout(-1,-2);
  }
+ boolean pulpit;
+ int priorAlign;
+ void immersive(Window w){
+  w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  w.getDecorView().setSystemUiVisibility(5894);
+  if(Build.VERSION.SDK_INT>=30&&w.getInsetsController()!=null){
+   w.getInsetsController().setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+   w.getInsetsController().hide(WindowInsets.Type.systemBars());
+  }
+ }
+ public void onWindowFocusChanged(boolean has){
+  super.onWindowFocusChanged(has);if(has&&pulpit)immersive(getWindow());
+ }
+ void sermon(){
+  String[] choices={"Texto grande • leitura contínua","PDF original • preservar marcações","Tamanho da letra • "+db.getInt("sermonFont",28)+" sp","Contraste • "+(db.getBoolean("sermonNight",true)?"fundo preto":"fundo branco")};
+  menu("Pregação • tela cheia",choices,i->{
+   if(i==2){menu("Tamanho do texto",new String[]{"22","26","28","32","36","40","46"},n->{db.edit().putInt("sermonFont",new int[]{22,26,28,32,36,40,46}[n]).apply();sermon();});return;}
+   if(i==3){db.edit().putBoolean("sermonNight",!db.getBoolean("sermonNight",true)).apply();sermon();return;}
+   speed=0;stopVoice();
+   if(i==1){originalSermon();return;}
+   if(count>120){toast("Documento longo. Abrindo o PDF completo em tela cheia.");originalSermon();return;}
+   work(()->{
+    ArrayList<String> parts=new ArrayList<>();int length=0;
+    try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(new File(getFilesDir(),id+".pdf"))){
+     com.tom_roush.pdfbox.text.PDFTextStripper strip=new com.tom_roush.pdfbox.text.PDFTextStripper();
+     for(int j=1;j<=count;j++){
+      strip.setStartPage(j);strip.setEndPage(j);String t=strip.getText(doc).trim();
+      length+=t.length();if(t.isEmpty()||length>350000)throw new IOException();
+      parts.add(t);
+     }
+     runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())new SermonReader(parts).show();});
+    }catch(Exception|LinkageError|OutOfMemoryError error){runOnUiThread(()->{if(!isDestroyed()){toast("Texto incompleto ou extenso. Abrindo o PDF original.");originalSermon();}});}
+   });
+  });
+ }
+ void originalSermon(){
+  priorAlign=alignment;alignment=0;pulpit=true;db.edit().putBoolean("hint",true).apply();focus(true);refresh();immersive(getWindow());
+  toast("Tela acesa. Role para ler e use Voltar para sair.");
+ }
+ public boolean onKeyDown(int code,KeyEvent event){
+  if(pulpit&&(code==24||code==25)){if(event.getRepeatCount()==0)pages.smoothScrollBy((code==25?1:-1)*pages.getHeight()*2/3,270);return true;}
+  return super.onKeyDown(code,event);
+ }
+ class SermonReader extends Dialog{
+  ListView words;
+  ArrayList<String> parts;
+  int size=db.getInt("sermonFont",28);
+  boolean night=db.getBoolean("sermonNight",true);
+  int selected=index;
+  String tag=id+"sermon";
+  SermonReader(ArrayList<String> text){
+   super(Main.this,android.R.style.Theme_Material_NoActionBar_Fullscreen);
+   parts=text;
+   words=new ListView(Main.this);words.setDivider(null);words.setVerticalScrollBarEnabled(false);words.setSelector(android.R.color.transparent);
+   words.setOnItemLongClickListener((v,row,p,l)->{settings();return true;});
+   words.setAdapter(new BaseAdapter(){
+    public int getCount(){return parts.size();}
+    public Object getItem(int p){return parts.get(p);}
+    public long getItemId(int p){return p;}
+    public View getView(int p,View old,ViewGroup parent){
+     TextView t=old==null?new TextView(Main.this):(TextView)old;
+     t.setText(parts.get(p));t.setTextSize(size);t.setTypeface(Typeface.create("sans-serif-medium",0));t.setLineSpacing(dp(2),1.18f);
+     t.setTextColor(night?0xfffafafa:0xff090b0d);t.setPadding(dp(13),dp(12),dp(13),dp(12));t.setBreakStrategy(0);
+     return t;
+    }
+   });
+   words.setBackgroundColor(night?Color.BLACK:Color.WHITE);
+   setContentView(words);getWindow().setLayout(-1,-1);immersive(getWindow());
+   int offset=selected==db.getInt(tag+"page",-1)?db.getInt(tag+"top",0):0;
+   words.setSelectionFromTop(selected,offset);
+   setOnDismissListener(d->{if(!isDestroyed()&&tag.equals(id+"sermon")){saveSpot();go(selected);}});
+  }
+  void saveSpot(){
+   if(words.getChildCount()==0)return;
+   selected=words.getFirstVisiblePosition();
+   db.edit().putInt(tag+"page",selected).putInt(tag+"top",words.getChildAt(0).getTop()).putInt(id+"pos",selected).apply();
+  }
+  public void onWindowFocusChanged(boolean yes){super.onWindowFocusChanged(yes);if(yes)immersive(getWindow());else if(isShowing())saveSpot();}
+  public void onStart(){super.onStart();immersive(getWindow());toast("Segure o texto para ajustar. Volume rola a leitura. Voltar sai.");}
+  public boolean onKeyDown(int code,KeyEvent e){
+   if(code==24||code==25){if(e.getRepeatCount()==0)words.smoothScrollBy((code==25?1:-1)*words.getHeight()*2/3,270);return true;}
+   return super.onKeyDown(code,e);
+  }
+  void settings(){
+   menu("Pregação",new String[]{"Aumentar letra","Diminuir letra","Alternar fundo claro / escuro","Ir ao início","Sair da pregação"},n->{
+    if(n==4){dismiss();return;}
+    if(n==3){words.setSelection(0);return;}
+    saveSpot();int y=db.getInt(tag+"top",0);
+    if(n==2)night=!night;else size=Math.max(18,Math.min(52,size+(n==0?2:-2)));
+    db.edit().putBoolean("sermonNight",night).putInt("sermonFont",size).apply();
+    words.setBackgroundColor(night?Color.BLACK:Color.WHITE);words.invalidateViews();words.setSelectionFromTop(selected,y);
+   });
+  }
+ }
  void head(){
   header=bar();header.setPadding(dp(6),0,dp(6),0);
   TextView back=label(header,"‹",32,mint,true);back.setGravity(Gravity.CENTER);back.setLayoutParams(new LinearLayout.LayoutParams(dp(44),-1));back.setContentDescription("Início");back.setOnClickListener(v->{if(!busy)dashboard();});
   title=label(header,"Meu PDF",16,Color.WHITE,true);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);title.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+  TextView preach=label(header,"Pregação",14,Color.WHITE,true);preach.setGravity(Gravity.CENTER);preach.setBackground(shape(16,0xff20566b));LinearLayout.LayoutParams pl=new LinearLayout.LayoutParams(dp(87),dp(36));pl.rightMargin=dp(6);preach.setLayoutParams(pl);preach.setOnClickListener(v->{if(!busy&&pdf!=null)sermon();});
   TextView align=label(header,"Centralizar",13,navy,true);align.setGravity(Gravity.CENTER);align.setBackground(shape(16,mint));align.setLayoutParams(new LinearLayout.LayoutParams(dp(99),dp(36)));align.setOnClickListener(v->{if(!busy&&pdf!=null)alignMenu();});
  }
  void optionGroups(String unused,String[] names,java.util.function.IntConsumer action){
   String[] groups={"Biblioteca","Leitura e voz","Anotações","Estudo e IA","Backup e atualização"};
   int[][] ids={{0,1,2,22,11,12},{23,4,24,7,8,9,10,20,21},{13,14,15},{3,16,17,18},{5,6,19}};
-  menu("Meu PDF   •   2.2",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
+  menu("Meu PDF   •   2.3",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
  }
  void options(){
   optionGroups("Meu PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões",db.getBoolean("awake",false)?"Permitir que a tela apague":"Manter a tela acesa ao ler","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz","Gerenciar PDF aberto","Miniaturas de páginas",db.getBoolean("hide",true)?"Manter controles ao rolar":"Ocultar controles ao rolar"},i->{
@@ -576,7 +671,7 @@ public class Main extends Activity {
   
  }
  void select(int n){pages.setPadding(0,0,0,tools.getVisibility()==0?dp(62):0);mode=n;if(n>=4)toast(new String[]{"Borracha","Seta","Círculo","Retângulo","Assinatura","Grifo alinhado"}[n-4]);for(int i=0;i<4;i++)tools.getChildAt(i).setBackground(shape(15,i==n?0xff00796b:navy));}
- void focus(boolean on){boolean toggle=focus!=on&&count>0;int first=pages.getFirstVisiblePosition();View row=pages.getChildAt(0);int offset=row==null?0:row.getTop();tools.setVisibility(8);focus=on;header.setVisibility(on?8:0);progress.setVisibility(on?8:0);nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);if(toggle&&alignment!=1){pages.requestLayout();pages.setSelectionFromTop(first,offset);}else refresh();if(on&&!db.getBoolean("hint",false)){toast("Toque na página para mostrar os controles");db.edit().putBoolean("hint",true).apply();}}
+ void focus(boolean on){if(pulpit&&!on){pulpit=false;alignment=priorAlign;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(Build.VERSION.SDK_INT>=30&&getWindow().getInsetsController()!=null)getWindow().getInsetsController().show(WindowInsets.Type.systemBars());focus=false;awake();}boolean toggle=focus!=on&&count>0;int first=pages.getFirstVisiblePosition();View row=pages.getChildAt(0);int offset=row==null?0:row.getTop();tools.setVisibility(8);focus=on;header.setVisibility(on?8:0);progress.setVisibility(on?8:0);nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);if(toggle&&alignment!=1){pages.requestLayout();pages.setSelectionFromTop(first,offset);}else refresh();if(on&&!db.getBoolean("hint",false)){toast("Toque na página para mostrar os controles");db.edit().putBoolean("hint",true).apply();}}
  void confirm(Runnable r){if(!dirty)r.run();else new AlertDialog.Builder(this).setMessage("Descartar alterações sem salvar?").setPositiveButton("Descartar",(d,w)->r.run()).setNegativeButton("Cancelar",null).show();}
  public void onBackPressed(){if(busy)return;if(home.isShown()){finish();return;}if(focus)focus(false);else if(tools.isShown()){tools.setVisibility(8);select(0);}else dashboard();}
  protected void onActivityResult(int req,int result,Intent data){
@@ -672,7 +767,7 @@ public class Main extends Activity {
   List<Mark> list(){return marks.computeIfAbsent(number,k->new ArrayList<>());}
   protected void onMeasure(int ws,int hs){
    int width=MeasureSpec.getSize(ws);
-   int height=doc==null?Math.max(dp(180),pages.getHeight()):page==null?(int)(width*1.414f):Math.round((width-dp(focus?4:10))*bounds.height()/bounds.width())+dp(6);
+   int height=doc==null?Math.max(dp(180),pages.getHeight()):page==null?(int)(width*1.414f):Math.round((width-dp(focus?0:10))*bounds.height()/bounds.width())+dp(6);
    if(doc!=null&&alignment==1)height=Math.max(dp(80),pages.getMeasuredHeight()-pages.getPaddingBottom());setMeasuredDimension(width,Math.max(dp(48),height));
   }
   float zoom=1,s=1,tx,ty,dx,dy,lx,ly;boolean pinch;
@@ -705,7 +800,7 @@ public class Main extends Activity {
    if(page==null){Paint p=new Paint(1);p.setTextAlign(Paint.Align.CENTER);p.setColor(tone==2?Color.WHITE:0xff102438);p.setTextSize(dp(34));p.setFakeBoldText(true);
     c.drawText("Meu PDF",w/2,h/2-dp(10),p);p.setFakeBoldText(false);p.setTextSize(dp(16));p.setColor(0xff00796b);
     c.drawText("Toque para abrir um PDF",w/2,h/2+dp(28),p);return;}
-   float fit=(w-dp(focus?4:10))/bounds.width();
+   float fit=(w-dp(focus?0:10))/bounds.width();
    if(alignment==1)fit=Math.min(fit,(h-dp(12))/bounds.height());s=Math.max(.001f,zoom*fit);
    float mx=Math.max(0,(bounds.width()*s-w)/2),my=Math.max(0,(bounds.height()*s-h)/2);
    dx=Math.max(-mx,Math.min(mx,dx));dy=Math.max(-my,Math.min(my,dy));
@@ -742,7 +837,7 @@ public class Main extends Activity {
      }else if(m!=null&&mode==4){for(int j=list().size()-1;j>=0;j--)if(list().get(j).hit(a,b,dp(10)/s)){before();list().remove(j);autosave();break;}}
      else if(m!=null&&mode==9){smart(number,m,page.getWidth(),page.getHeight());}
      else if(m!=null){before();list().add(m);autosave();}
-     else if(mode==0&&!tools.isShown()&&Math.hypot(x-startX,y-startY)<dp(8))pages.post(()->{if(!busy&&pdf!=null&&!home.isShown())focus(!focus);});
+     else if(!pulpit&&mode==0&&!tools.isShown()&&Math.hypot(x-startX,y-startY)<dp(8))pages.post(()->{if(!busy&&pdf!=null&&!home.isShown())focus(!focus);});
     }
    }
    invalidate();return true;
