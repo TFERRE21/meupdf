@@ -173,7 +173,7 @@ public class Main extends Activity {
  void dashboard(){
   remember();speed=0;stopVoice();
   if(home!=null)shell.removeView(home);
-  home=new ScrollView(this);home.setFillViewport(true);boolean dark=tone==2;
+  home=new ScrollView(this);home.setClickable(true);home.setFillViewport(true);boolean dark=tone==2;
   int bg=dark?0xff0d1b2b:tone==1?0xfff6efdf:0xfff1f5f9,card=dark?0xff1b3247:Color.WHITE,fg=dark?Color.WHITE:navy,soft=dark?0xffabc0d2:0xff52687c;
   home.setBackgroundColor(bg);
   LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(18),dp(16),dp(18),dp(32));home.addView(body,-1,-2);
@@ -245,7 +245,7 @@ public class Main extends Activity {
  }
  void options(){
   optionGroups("Meu PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões","Meta diária","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz"},i->{
-   if(i>=8&&pdf==null){toast("Abra um PDF primeiro");return;}
+   if(i>=8&&(pdf==null||home.isShown())){toast("Abra um PDF primeiro");return;}
    switch(i){
     case 0:library("");break;case 1:library("*");break;case 2:ask("Pasta","Matéria",this::library);break;
     case 3:stats();break;case 4:ask("Meta","Minutos por dia",q->{try{db.edit().putInt("goal",Math.min(1440,Math.max(1,Integer.parseInt(q)))).apply();}catch(Exception e){toast("Digite um número");}});break;
@@ -541,7 +541,7 @@ public class Main extends Activity {
    try{first=render(next,0);}catch(RuntimeException e){next.close();throw e;}
    runOnUiThread(()->{if(isDestroyed()){next.close();return;}PdfRenderer previous=pdf;pdf=next;if(previous!=null)queue.execute(previous::close);count=next.getPageCount();id=uid;history="";index=Math.min(count-1,db.getInt(id+"pos",0));edited=-1;marks.clear();undo.clear();redo.clear();
    db.edit().putString("last",id).putString("name:"+id,db.getString("name:"+id,name)).putLong(id+"time",System.currentTimeMillis()).putInt(id+"total",count).apply();
-   restore(backupData!=null?backupData:db.getString(id+"marks","[]"));if(backupData!=null)db.edit().putString(id+"marks",snapshot()).apply();dirty=false;cache.evictAll();cache.put(0,first);home.setVisibility(8);title.setText(db.getString("name:"+id,name));alignment=db.getInt("align"+id,0);progress.setProgress((index+1)*100/count);focus(false);});
+   restore(backupData!=null?backupData:db.getString(id+"marks","[]"));if(backupData!=null)db.edit().putString(id+"marks",snapshot()).apply();dirty=false;cache.evictAll();cache.put(0,first);home.setVisibility(8);Main.this.title.setText(db.getString("name:"+id,name));alignment=db.getInt("align"+id,0);progress.setProgress((index+1)*100/count);focus(false);});
   }catch(IOException e){throw new RuntimeException(e);}
  });}
  void go(int i){if(i>=0&&i<count){index=i;pages.setSelectionFromTop(i,0);}}
@@ -604,7 +604,7 @@ public class Main extends Activity {
   protected void onMeasure(int ws,int hs){
    int width=MeasureSpec.getSize(ws);
    int height=doc==null?Math.max(dp(180),pages.getHeight()):page==null?(int)(width*1.414f):Math.round((width-dp(focus?4:10))*bounds.height()/bounds.width())+dp(6);
-   if(doc!=null&&alignment==1)height=Math.max(dp(80),pages.getHeight()-pages.getPaddingBottom());setMeasuredDimension(width,Math.max(dp(48),height));
+   if(doc!=null&&alignment==1)height=Math.max(dp(80),pages.getMeasuredHeight()-pages.getPaddingBottom());setMeasuredDimension(width,Math.max(dp(48),height));
   }
   float zoom=1,s=1,tx,ty,dx,dy,lx,ly;boolean pinch;
   RectF bounds=new RectF();Mark active;ScaleGestureDetector detector;
