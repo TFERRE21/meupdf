@@ -28,7 +28,7 @@ public class Main extends Activity {
  Deque<String> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
  String today(){return java.time.LocalDate.now().toString();}
  Runnable tick=new Runnable(){public void run(){
-  if(foreground&&pdf!=null&&!busy){
+  if(foreground&&pdf!=null&&!busy&&!home.isShown()){
    if(running){
     String day="day"+today(),subject="study:"+db.getString(id+"folder","Geral");
     int t=db.getInt(day,0)+1;
@@ -144,8 +144,107 @@ public class Main extends Activity {
   }
   report("Estudos e revisões",b.toString());
  }
+ int alignment;
+ FrameLayout shell;
+ ScrollView home;
+ TextView title;
+ LinearLayout header;
+ ProgressBar progress;
+ int navy=0xff11263c,mint=0xff48e2bc;
+ android.graphics.drawable.GradientDrawable shape(int radius,int... colors){
+  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+  if(colors.length==1)bg.setColor(colors[0]);else{bg.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TL_BR);bg.setColors(colors);}
+  bg.setCornerRadius(dp(radius));return bg;
+ }
+ TextView label(LinearLayout box,String str,int size,int color,boolean bold){
+  TextView t=new TextView(this);t.setText(str);t.setTextSize(size);t.setTextColor(color);
+  if(bold)t.setTypeface(Typeface.create("sans-serif-medium",0));
+  t.setGravity(Gravity.CENTER_VERTICAL);t.setPadding(0,dp(4),0,dp(4));box.addView(t,-1,-2);return t;
+ }
+ LinearLayout panel(LinearLayout box,int gap,int... colors){
+  LinearLayout row=new LinearLayout(this);row.setOrientation(1);row.setPadding(dp(17),dp(13),dp(17),dp(13));row.setBackground(shape(20,colors));
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(gap);box.addView(row,lp);return row;
+ }
+ ProgressBar meter(LinearLayout box,int pct,int height,int accent){
+  ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(pct);
+  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x40809098));
+  box.addView(bar,-1,dp(height));return bar;
+ }
+ void dashboard(){
+  remember();speed=0;stopVoice();
+  if(home!=null)shell.removeView(home);
+  home=new ScrollView(this);home.setFillViewport(true);boolean dark=tone==2;
+  int bg=dark?0xff0d1b2b:tone==1?0xfff6efdf:0xfff1f5f9,card=dark?0xff1b3247:Color.WHITE,fg=dark?Color.WHITE:navy,soft=dark?0xffabc0d2:0xff52687c;
+  home.setBackgroundColor(bg);
+  LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(18),dp(16),dp(18),dp(32));home.addView(body,-1,-2);
+  LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);body.addView(brand,-1,dp(52));
+  ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);brand.addView(logo,dp(36),dp(36));
+  TextView name=label(brand,"  Meu PDF",24,fg,true);name.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+  TextView settings=label(brand,"Menu  ☰",15,fg,true);settings.setLayoutParams(new LinearLayout.LayoutParams(-2,-1));settings.setOnClickListener(v->{if(!busy)options();});
+  String last=db.getString("last","");
+  LinearLayout hero=panel(body,16,0xff10273f,0xff154b5d,0xff087565);
+  label(hero,last.isEmpty()?"BIBLIOTECA":"CONTINUE LENDO",11,mint,true).setLetterSpacing(.13f);
+  TextView headline=label(hero,last.isEmpty()?"Seu espaço de leitura":db.getString("name:"+last,"Documento"),23,Color.WHITE,true);
+  headline.setMaxLines(2);headline.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  if(!last.isEmpty()){
+   int n=db.getInt(last+"pos",0)+1,total=Math.max(1,db.getInt(last+"total",1));
+   label(hero,"Página "+n+" de "+total+"    •    "+n*100/total+"%",14,0xffd5f2ef,false);
+   meter(hero,n*100/total,12,mint);
+  }else label(hero,"Abra uma apostila para começar.",15,0xffd5f2ef,false);
+  TextView start=label(hero,last.isEmpty()?"+   Abrir PDF":"Retomar leitura    →",15,navy,true);
+  start.setBackground(shape(13,mint));start.setGravity(Gravity.CENTER);
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(14);start.setLayoutParams(lp);
+  hero.setOnClickListener(v->{if(busy)return;if(last.isEmpty())top.getChildAt(0).performClick();else resumeDoc(last);});
+  LinearLayout shortcuts=new LinearLayout(this);body.addView(shortcuts,-1,dp(78));
+  String[] actions={"+  Abrir","Biblioteca","★  Favoritos"};
+  for(int j=0;j<3;j++){
+   int k=j;TextView t=label(shortcuts,actions[j],13,fg,true);t.setGravity(Gravity.CENTER);t.setBackground(shape(15,card));
+   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(52),1);l.topMargin=dp(13);if(j>0)l.leftMargin=dp(7);t.setLayoutParams(l);
+   t.setOnClickListener(v->{if(!busy){if(k==0)top.getChildAt(0).performClick();else library(k==1?"":"*");}});
+  }
+  LinearLayout goal=panel(body,0,card);int minutes=db.getInt("day"+today(),0)/60,target=db.getInt("goal",30);
+  label(goal,"Meta de hoje     •     "+minutes+" / "+target+" min",15,fg,true);
+  meter(goal,minutes*100/Math.max(1,target),12,0xff10ae91);goal.setOnClickListener(v->stats());
+  label(body,"\nRecentes",19,fg,true);
+  ArrayList<String> ids=new ArrayList<>();for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
+  ids.sort((a,b)->Long.compare(db.getLong(b+"time",0),db.getLong(a+"time",0)));
+  if(ids.isEmpty())label(body,"Seus últimos PDFs aparecerão aqui.",14,soft,false);
+  for(String a:ids.subList(0,Math.min(8,ids.size()))){
+   LinearLayout item=panel(body,9,card);
+   TextView doc=label(item,(db.getBoolean(a+"star",false)?"★  ":"")+db.getString("name:"+a,"PDF"),16,fg,true);doc.setSingleLine();doc.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+   label(item,db.getString(a+"folder","Geral")+"   •   Página "+(db.getInt(a+"pos",0)+1)+" / "+db.getInt(a+"total",1),13,soft,false);
+   item.setOnClickListener(v->{if(!busy)resumeDoc(a);});
+  }
+  shell.addView(home,-1,-1);
+ }
+ void resumeDoc(String a){if(id.equals(a)){home.setVisibility(8);return;}open(Uri.fromFile(new File(getFilesDir(),a+".pdf")));}
+ void alignMenu(){
+  String[] names={"Centralizar conteúdo","Página inteira","Ajustar à largura","Centralizar novamente"};
+  String[] desc={"Reduz as margens brancas e alinha o texto ao centro.","Mostra a folha completa no centro da tela.","Usa a largura disponível sem cortar as bordas.","Remove o zoom e o deslocamento manual."};
+  Dialog dialog=new Dialog(this);dialog.requestWindowFeature(1);
+  LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(16),dp(18),dp(22));box.setBackground(shape(24,0xfff1f5f9));
+  label(box,"Centralização",22,navy,true);
+  for(int i=0;i<4;i++){
+   int n=i;LinearLayout item=panel(box,8,alignment==i?0xffc8f8ed:Color.WHITE);
+   label(item,(alignment==i?"✓   ":"")+names[i],16,navy,true);label(item,desc[i],13,0xff475c70,false);
+   item.setOnClickListener(v->{dialog.dismiss();if(n<3){alignment=n;db.edit().putInt("align"+id,n).apply();}refresh();});
+  }
+  ScrollView sc=new ScrollView(this);sc.addView(box);dialog.setContentView(sc);dialog.show();
+  dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));dialog.getWindow().setGravity(Gravity.BOTTOM);dialog.getWindow().setLayout(-1,-2);
+ }
+ void head(){
+  header=bar();header.setPadding(dp(6),0,dp(6),0);
+  TextView back=label(header,"‹",32,mint,true);back.setGravity(Gravity.CENTER);back.setLayoutParams(new LinearLayout.LayoutParams(dp(44),-1));back.setContentDescription("Início");back.setOnClickListener(v->{if(!busy)dashboard();});
+  title=label(header,"Meu PDF",16,Color.WHITE,true);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);title.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+  TextView align=label(header,"Centralizar",13,navy,true);align.setGravity(Gravity.CENTER);align.setBackground(shape(16,mint));align.setLayoutParams(new LinearLayout.LayoutParams(dp(99),dp(36)));align.setOnClickListener(v->{if(!busy&&pdf!=null)alignMenu();});
+ }
+ void optionGroups(String unused,String[] names,java.util.function.IntConsumer action){
+  String[] groups={"Biblioteca","Leitura e voz","Anotações","Estudo e IA","Backup e atualização"};
+  int[][] ids={{0,1,2,11,12},{7,8,9,10,20,21},{13,14,15},{3,4,16,17,18},{5,6,19}};
+  menu("Meu PDF   •   2.1",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
+ }
  void options(){
-  menu("Meu PDF  •  2.0",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões","Meta diária","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz"},i->{
+  optionGroups("Meu PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões","Meta diária","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz"},i->{
    if(i>=8&&pdf==null){toast("Abra um PDF primeiro");return;}
    switch(i){
     case 0:library("");break;case 1:library("*");break;case 2:ask("Pasta","Matéria",this::library);break;
@@ -167,7 +266,7 @@ public class Main extends Activity {
    }
   });
  }
- void theme(){pages.setBackgroundColor(new int[]{0xffeaf1f4,0xffdfd0b4,0xff15191e}[tone]);pages.invalidateViews();}
+ void theme(){if(home!=null&&home.isShown())dashboard();pages.setBackgroundColor(new int[]{0xffeaf1f4,0xffdfd0b4,0xff15191e}[tone]);pages.invalidateViews();}
  void backup(Uri uri,boolean read){
   String meta=snapshot(),doc=id;
   work(()->{try{
@@ -363,9 +462,9 @@ public class Main extends Activity {
   com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
   voice=new android.speech.tts.TextToSpeech(this,status->{if(status==0&&voice!=null)ready=voice.setLanguage(new Locale("pt","BR"))>=0;});
   timer.postDelayed(tick,1000);int due=0;for(String k:db.getAll().keySet())if(k.startsWith("review:"+today()))due++;if(due>0)toast("Revisões de hoje: "+due+" • Menu > Tempo e revisões");
-  root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xffeaf1f4);
+  LinearLayout outer=root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xffeaf1f4);
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
-  top=bar();
+  shell=new FrameLayout(this);root.addView(shell,-1,-1);root=new LinearLayout(this);root.setOrientation(1);shell.addView(root,-1,-1);head();top=bar();
   button(top,"Abrir PDF",()->confirm(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),1))).setBackgroundColor(0xff00796b);
   button(top,"Leitura",()->{if(pdf!=null)focus(!focus);});
   button(top,"Editar",()->{if(pdf!=null){tools.setVisibility(tools.isShown()?8:0);select(0);}});
@@ -380,30 +479,37 @@ public class Main extends Activity {
   FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-1,dp(48),Gravity.BOTTOM);
   floating.setMargins(dp(8),0,dp(8),dp(8));tools.setElevation(dp(8));surface.addView(tools,floating);
   tools.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->pages.setPadding(0,0,0,tools.isShown()?dp(62):0));
-  nav=bar();button(nav,"‹  Voltar",()->go(index-1));
+  progress=meter(root,0,dp(5),0xff10ae91);nav=bar();button(nav,"‹  Voltar",()->go(index-1));
   counter=button(nav,"Meu PDF",()->{
    if(pdf==null)return;
    EditText e=new EditText(this);e.setInputType(2);
    new AlertDialog.Builder(this).setTitle("Ir para página").setView(e).setPositiveButton("Ir",(d,w)->{try{go(Integer.parseInt(e.getText().toString())-1);}catch(Exception ex){toast("Página inválida");}}).show();
   });
-  button(nav,"Avançar  ›",()->go(index+1));setContentView(root);
+  button(nav,"Avançar  ›",()->go(index+1));setContentView(outer);
+  tools.setBackground(shape(19,navy));tools.setPadding(dp(5),dp(4),dp(5),dp(4));
+  for(int i=0;i<top.getChildCount();i++){
+   Button b=(Button)top.getChildAt(i);b.setBackground(shape(12,i==0?0xff087965:0xff1e3951));
+   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(39),1);l.setMargins(dp(2),0,dp(2),0);b.setLayoutParams(l);
+  }
+  counter.setBackground(shape(20,0xff20445b));counter.setTextColor(mint);
+  dashboard();
   pages.setOnScrollListener(new AbsListView.OnScrollListener(){
    public void onScrollStateChanged(AbsListView v,int state){}
    public void onScroll(AbsListView v,int first,int visible,int total){
     if(count==0||visible==0||busy)return;
     index=first;
     for(int j=0;j<v.getChildCount();j++)if(v.getChildAt(j).getTop()<=v.getHeight()/2)index=first+j;
-    counter.setText((index+1)+" / "+count);
+    progress.setProgress((index+1)*100/count);counter.setText((index+1)+" / "+count);
    }
   });refresh();theme();checkUpdate(true);
   if(Intent.ACTION_VIEW.equals(getIntent().getAction())&&"content".equals(getIntent().getScheme()))open(getIntent().getData());
   else if(Intent.ACTION_SEND.equals(getIntent().getAction())){Object source=getIntent().getParcelableExtra(Intent.EXTRA_STREAM);if(source instanceof Uri&&"content".equals(((Uri)source).getScheme()))open((Uri)source);}
-  else if(db.contains("last"))library("");
+  
  }
- void select(int n){pages.setPadding(0,0,0,tools.getVisibility()==0?dp(62):0);mode=n;if(n>=4)toast(new String[]{"Borracha","Seta","Círculo","Retângulo","Assinatura","Grifo alinhado"}[n-4]);for(int i=0;i<4;i++)tools.getChildAt(i).setBackgroundColor(i==n?0xff00796b:0xff102438);}
- void focus(boolean on){tools.setVisibility(8);focus=on;nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);refresh();if(on)toast("Toque no centro para sair da leitura");}
+ void select(int n){pages.setPadding(0,0,0,tools.getVisibility()==0?dp(62):0);mode=n;if(n>=4)toast(new String[]{"Borracha","Seta","Círculo","Retângulo","Assinatura","Grifo alinhado"}[n-4]);for(int i=0;i<4;i++)tools.getChildAt(i).setBackground(shape(15,i==n?0xff00796b:navy));}
+ void focus(boolean on){tools.setVisibility(8);focus=on;header.setVisibility(on?8:0);progress.setVisibility(on?8:0);nav.setVisibility(on?8:0);getWindow().getDecorView().setSystemUiVisibility(on?5894:0);select(0);top.setVisibility(on?8:0);tools.setVisibility(8);refresh();if(on)toast("Toque no centro para sair da leitura");}
  void confirm(Runnable r){if(!dirty)r.run();else new AlertDialog.Builder(this).setMessage("Descartar alterações sem salvar?").setPositiveButton("Descartar",(d,w)->r.run()).setNegativeButton("Cancelar",null).show();}
- public void onBackPressed(){if(busy)return;if(focus)focus(false);else if(tools.isShown()){tools.setVisibility(8);select(0);}else confirm(this::finish);}
+ public void onBackPressed(){if(busy)return;if(home.isShown()){finish();return;}if(focus)focus(false);else if(tools.isShown()){tools.setVisibility(8);select(0);}else dashboard();}
  protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
   if(req==1)open(data.getData());else if(req==3||req==4)backup(data.getData(),req==4);else save(data.getData());
@@ -435,7 +541,7 @@ public class Main extends Activity {
    try{first=render(next,0);}catch(RuntimeException e){next.close();throw e;}
    runOnUiThread(()->{if(isDestroyed()){next.close();return;}PdfRenderer previous=pdf;pdf=next;if(previous!=null)queue.execute(previous::close);count=next.getPageCount();id=uid;history="";index=Math.min(count-1,db.getInt(id+"pos",0));edited=-1;marks.clear();undo.clear();redo.clear();
    db.edit().putString("last",id).putString("name:"+id,db.getString("name:"+id,name)).putLong(id+"time",System.currentTimeMillis()).putInt(id+"total",count).apply();
-   restore(backupData!=null?backupData:db.getString(id+"marks","[]"));if(backupData!=null)db.edit().putString(id+"marks",snapshot()).apply();dirty=false;cache.evictAll();cache.put(0,first);focus(false);});
+   restore(backupData!=null?backupData:db.getString(id+"marks","[]"));if(backupData!=null)db.edit().putString(id+"marks",snapshot()).apply();dirty=false;cache.evictAll();cache.put(0,first);home.setVisibility(8);title.setText(db.getString("name:"+id,name));alignment=db.getInt("align"+id,0);progress.setProgress((index+1)*100/count);focus(false);});
   }catch(IOException e){throw new RuntimeException(e);}
  });}
  void go(int i){if(i>=0&&i<count){index=i;pages.setSelectionFromTop(i,0);}}
@@ -498,7 +604,7 @@ public class Main extends Activity {
   protected void onMeasure(int ws,int hs){
    int width=MeasureSpec.getSize(ws);
    int height=doc==null?Math.max(dp(180),pages.getHeight()):page==null?(int)(width*1.414f):Math.round((width-dp(focus?4:10))*bounds.height()/bounds.width())+dp(6);
-   setMeasuredDimension(width,Math.max(dp(48),height));
+   if(doc!=null&&alignment==1)height=Math.max(dp(80),pages.getHeight()-pages.getPaddingBottom());setMeasuredDimension(width,Math.max(dp(48),height));
   }
   float zoom=1,s=1,tx,ty,dx,dy,lx,ly;boolean pinch;
   RectF bounds=new RectF();Mark active;ScaleGestureDetector detector;
@@ -513,14 +619,14 @@ public class Main extends Activity {
   void reset(){
    zoom=1;dx=dy=0;active=null;
    int w=page.getWidth(),h=page.getHeight();bounds.set(0,0,w,h);
-   if(focus){
+   if(alignment==0){
     int a=w,b=h,r=0,t=0;int[] row=new int[w];
     for(int y=0;y<h;y+=2){page.getPixels(row,0,w,0,y,w,1);
      for(int x=0;x<w;x+=2)if((row[x]&0xffffff)<0xe00000||Color.green(row[x])<224||Color.blue(row[x])<224){
       a=Math.min(a,x);b=Math.min(b,y);r=Math.max(r,x);t=Math.max(t,y);
      }
     }
-    if(r-a>w/5)bounds.set(Math.max(0,a-16),Math.max(0,b-16),Math.min(w,r+16),Math.min(h,t+16));
+    if(r-a>w/10&&t>b)bounds.set(Math.max(0,a-16),Math.max(0,b-16),Math.min(w,r+16),Math.min(h,t+16));
    }
    invalidate();
   }
@@ -531,11 +637,11 @@ public class Main extends Activity {
     c.drawText("Meu PDF",w/2,h/2-dp(10),p);p.setFakeBoldText(false);p.setTextSize(dp(16));p.setColor(0xff00796b);
     c.drawText("Toque para abrir um PDF",w/2,h/2+dp(28),p);return;}
    float fit=(w-dp(focus?4:10))/bounds.width();
-   s=Math.max(.001f,zoom*fit);
+   if(alignment==1)fit=Math.min(fit,(h-dp(12))/bounds.height());s=Math.max(.001f,zoom*fit);
    float mx=Math.max(0,(bounds.width()*s-w)/2),my=Math.max(0,(bounds.height()*s-h)/2);
    dx=Math.max(-mx,Math.min(mx,dx));dy=Math.max(-my,Math.min(my,dy));
    tx=w/2f-bounds.centerX()*s+dx;ty=h/2f-bounds.centerY()*s+dy;
-   c.save();c.translate(tx,ty);c.scale(s,s);c.clipRect(0,0,page.getWidth(),page.getHeight());
+   c.save();c.clipRect(0,dp(2),w,h-dp(2));c.translate(tx,ty);c.scale(s,s);c.clipRect(0,0,page.getWidth(),page.getHeight());
    Paint paper=new Paint(3);
    if(tone==2)paper.setColorFilter(new ColorMatrixColorFilter(new float[]{-1,0,0,0,255,0,-1,0,0,255,0,0,-1,0,255,0,0,0,1,0}));
    if(tone==1)paper.setColorFilter(new LightingColorFilter(0xfffaebc9,0));
