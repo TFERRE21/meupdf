@@ -95,7 +95,7 @@ public class Main extends Activity {
   }
  }
  void save(Uri u){work(()->{
-  try(PdfDocument out=new PdfDocument()){
+  PdfDocument out=new PdfDocument(); try{
    for(int i=0;i<pdf.getPageCount();i++){
     int w,h;try(PdfRenderer.Page p=pdf.openPage(i)){w=p.getWidth();h=p.getHeight();}
     Bitmap b=render(pdf,i);
@@ -106,7 +106,7 @@ public class Main extends Activity {
    }
    try(OutputStream stream=getContentResolver().openOutputStream(u,"wt")){out.writeTo(stream);}
    runOnUiThread(()->{dirty=false;toast("Cópia salva");});
-  }catch(IOException e){throw new RuntimeException(e);}
+  }catch(IOException e){throw new RuntimeException(e);}finally{out.close();}
  });}
  static class Mark{
   Path path=new Path();Paint pen=new Paint(3);float x,y;String text;
