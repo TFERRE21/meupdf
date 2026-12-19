@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.oolivo.pdf'
         minSdk 26
         targetSdk 36
-        versionCode 8
-        versionName '2.4'
+        versionCode 9
+        versionName '2.5'
     }
     sourceSets.main.res.srcDirs = ['res']
     packaging.resources.excludes += ['META-INF/DEPENDENCIES','META-INF/LICENSE*','META-INF/NOTICE*','META-INF/versions/9/OSGI-INF/MANIFEST.MF']

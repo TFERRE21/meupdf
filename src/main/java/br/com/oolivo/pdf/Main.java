@@ -39,9 +39,11 @@ public class Main extends Activity {
   }
   timer.postDelayed(this,1000);
  }};
+ Account account; Editor editor;
+ void edit(boolean sheet,String initial){editor=new Editor(this,sheet,initial);editor.show();}
  Plans plans;
- protected void onResume(){super.onResume();foreground=true;plans.resume();}
- protected void onPause(){foreground=false;if(plans.ad!=null)plans.ad.pause();remember();super.onPause();}
+ protected void onResume(){super.onResume();foreground=true;plans.resume();account.refresh();}
+ protected void onPause(){foreground=false;if(editor!=null)editor.draft();if(plans.ad!=null)plans.ad.pause();remember();super.onPause();}
  void remember(){if(!id.isEmpty())db.edit().putInt(id+"pos",index).apply();}
  void menu(String title,String[] labels,java.util.function.IntConsumer action){
   if(!isDestroyed()&&!isFinishing())new AlertDialog.Builder(this).setTitle(title).setItems(labels,(d,i)->action.accept(i)).setNegativeButton("Fechar",null).show();
@@ -245,6 +247,8 @@ public class Main extends Activity {
   ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);brand.addView(logo,dp(36),dp(36));
   TextView name=label(brand,"  Oolivo PDF",24,fg,true);name.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
   TextView settings=label(brand,"Menu  ☰",15,fg,true);settings.setLayoutParams(new LinearLayout.LayoutParams(-2,-1));settings.setOnClickListener(v->{if(!busy)options();});
+  TextView profile=label(body,account.user().isEmpty()?"Entrar ou criar conta   →":"Minha conta   •   @"+account.user()+"    ›",15,dark?mint:0xff006657,true);
+  profile.setMinHeight(dp(46));profile.setOnClickListener(v->account.show());
   String last=db.getString("last","");
   LinearLayout hero=panel(body,16,0xff10273f,0xff154b5d,0xff087565);
   label(hero,last.isEmpty()?"BIBLIOTECA":"CONTINUE LENDO",11,mint,true).setLetterSpacing(.13f);
@@ -269,17 +273,23 @@ public class Main extends Activity {
 
   label(body,"Abrir documento",18,fg,true);
   LinearLayout docs=new LinearLayout(this);body.addView(docs,-1,dp(80));
-  for(int z=0;z<3;z++){
+  for(int z=0;z<4;z++){
    int n=z;LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);
-   tile.setBackground(shape(16,new int[]{0xffbd343e,0xff2458aa,0xff087457}[n]));
+   tile.setBackground(shape(16,new int[]{0xffbd343e,0xff2458aa,0xff087457,0xffb54a1c}[n]));
    LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,dp(70),1);size.leftMargin=n==0?0:dp(8);size.topMargin=dp(5);docs.addView(tile,size);
-   label(tile,new String[]{"PDF","Word","Excel"}[n],17,Color.WHITE,true).setGravity(Gravity.CENTER);
-   label(tile,new String[]{"Ler e editar","DOCX","XLSX"}[n],12,Color.WHITE,false).setGravity(Gravity.CENTER);
-   tile.setOnClickListener(v->{if(busy)return;if(n==0)top.getChildAt(0).performClick();else Viewer.pick(this,n==1);});
+   label(tile,new String[]{"PDF","Word","Excel","Slides"}[n],15,Color.WHITE,true).setGravity(Gravity.CENTER);
+   label(tile,new String[]{"Ler","DOCX","XLSX","PPTX"}[n],12,Color.WHITE,false).setGravity(Gravity.CENTER);
+   tile.setOnClickListener(v->{if(busy)return;if(n==0)top.getChildAt(0).performClick();else Viewer.pick(this,n);});
+  }
+  LinearLayout create=new LinearLayout(this);body.addView(create,-1,dp(60));
+  for(int j=0;j<2;j++){
+   boolean sheet=j==1;TextView t=label(create,sheet?"+  Planilha":"+  Documento",14,fg,true);t.setGravity(17);t.setBackground(shape(14,card));
+   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(48),1);l.topMargin=dp(8);if(sheet)l.leftMargin=dp(8);t.setLayoutParams(l);
+   t.setOnClickListener(v->edit(sheet,null));
   }
   LinearLayout plan=panel(body,12,0xff12283e,0xff213e59);
-  label(plan,plans.active?"Oolivo Pro   •   Ativo":"Oolivo Pro    →",17,mint,true);
-  label(plan,plans.active?"Gerenciar assinatura":"Sem anúncios e com exportação para PDF",13,Color.WHITE,false);
+  label(plan,plans.active?"Oolivo Premium   •   Ativo":"Oolivo Premium    →",17,mint,true);
+  label(plan,plans.active?"Gerenciar assinatura":"R$ 5,00/mês  •  Sem anúncios e com exportação Office",13,Color.WHITE,false);
   plan.setOnClickListener(v->plans.show());
   label(body,"\nPDFs recentes",19,fg,true);
   ArrayList<String> ids=new ArrayList<>();for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
@@ -418,7 +428,7 @@ public class Main extends Activity {
  void optionGroups(String unused,String[] names,java.util.function.IntConsumer action){
   String[] groups={"Biblioteca","Leitura e voz","Anotações","Estudo e IA","Backup e atualização"};
   int[][] ids={{0,1,2,22,11,12},{23,4,24,7,8,9,10,20,21},{13,14,15},{3,16,17,18},{5,6,19}};
-  menu("Oolivo PDF   •   2.4",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
+  menu("Oolivo PDF   •   2.5",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
  }
  void options(){
   optionGroups("Oolivo PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões",db.getBoolean("awake",false)?"Permitir que a tela apague":"Manter a tela acesa ao ler","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz","Gerenciar PDF aberto","Miniaturas de páginas",db.getBoolean("hide",true)?"Manter controles ao rolar":"Ocultar controles ao rolar"},i->{
@@ -621,7 +631,7 @@ public class Main extends Activity {
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  public void onCreate(Bundle state){
   super.onCreate(state);
-  db=getSharedPreferences("library",0);plans=new Plans(this);tone=db.getInt("tone",0);
+  db=getSharedPreferences("library",0);account=new Account(this);plans=new Plans(this);tone=db.getInt("tone",0);
   com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
   voice=new android.speech.tts.TextToSpeech(this,status->{if(status==0&&voice!=null)ready=voice.setLanguage(new Locale("pt","BR"))>=0;});
   timer.postDelayed(tick,1000);int due=0;for(String k:db.getAll().keySet())if(k.startsWith("review:"+today()))due++;if(due>0)toast("Revisões de hoje: "+due+" • Menu > Tempo e revisões");
@@ -687,6 +697,7 @@ public class Main extends Activity {
  public void onBackPressed(){if(busy)return;if(home.isShown()){finish();return;}if(focus)focus(false);else if(tools.isShown()){tools.setVisibility(8);select(0);}else dashboard();}
  protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
+  if(req==52){if(editor!=null)editor.write(data.getData());return;}
   if(req==51){Viewer.read(this,data.getData());return;}
   if(req==1)open(data.getData());else if(req==3||req==4)backup(data.getData(),req==4);else save(data.getData());
  }

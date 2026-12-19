@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 
 final class Office {
  static final int LIMIT=12000000;
+ boolean slides,sheet;
  final Map<String,byte[]> parts=new HashMap<>();
  final LinkedHashMap<String,String> pages=new LinkedHashMap<>();
  final ArrayList<String> strings=new ArrayList<>(), names=new ArrayList<>();
@@ -24,15 +25,22 @@ final class Office {
    while((e=zip.getNextEntry())!=null){
     check(++entries<=1500);
     String path=e.getName();
-    boolean keep=path.matches("word/document.xml|xl/(sharedStrings.xml|workbook.xml|_rels/workbook.xml.rels|worksheets/sheet[0-9]+.xml)");
+    boolean keep=path.matches("word/document.xml|ppt/(presentation.xml|_rels/presentation.xml.rels|slides/slide[0-9]+.xml)|xl/(sharedStrings.xml|workbook.xml|_rels/workbook.xml.rels|worksheets/sheet[0-9]+.xml)");
     ByteArrayOutputStream bytes=new ByteArrayOutputStream();
     int n;while((n=zip.read(buf))!=-1){total+=n;check(total<=LIMIT);if(keep)bytes.write(buf,0,n);}
     if(keep)parts.put(path,bytes.toByteArray());
    }
   }
   if(parts.containsKey("word/document.xml"))pages.put("Word",parse("word/document.xml",1));
-  else{
-   parse("xl/workbook.xml",2);parse("xl/_rels/workbook.xml.rels",3);
+  else if(parts.containsKey("ppt/presentation.xml")){
+   slides=true;parse("ppt/presentation.xml",6);parse("ppt/_rels/presentation.xml.rels",3);
+   for(String id:names){
+    String target=links.get(id);if(target==null)continue;
+    String slide=target.startsWith("/")?target.substring(1):"ppt/"+target;
+    if(parts.containsKey(slide))pages.put("Slide "+(pages.size()+1),parse(slide,1));
+   }
+  }else{
+   sheet=true;parse("xl/workbook.xml",2);parse("xl/_rels/workbook.xml.rels",3);
    if(parts.containsKey("xl/sharedStrings.xml"))parse("xl/sharedStrings.xml",4);
    for(String pair:names){
     String[] split=pair.split("\n",2);
@@ -54,7 +62,10 @@ final class Office {
    String attr(Attributes a,String key){for(int i=0;i<a.getLength();i++)if(key.equals(a.getLocalName(i)))return a.getValue(i);return "";}
    public void startElement(String uri,String tag,String q,Attributes a)throws SAXException{
     if(++depth>100||out.length()>budget)throw new SAXException();
-    if(mode==1){
+    if(mode==6&&tag.equals("sldId")){
+     for(int i=0;i<a.getLength();i++)if(a.getLocalName(i).equals("id")&&a.getURI(i).endsWith("/relationships"))names.add(a.getValue(i));
+     if(names.size()>300)throw new SAXException();
+    }else if(mode==1){
      if(tag.equals("p")){style="p";value.setLength(0);}
      if(tag.equals("pStyle")&&attr(a,"val").toLowerCase(Locale.ROOT).startsWith("heading"))style="h2";
      if(tag.equals("t"))capture=true;

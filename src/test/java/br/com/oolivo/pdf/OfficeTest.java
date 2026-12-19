@@ -24,4 +24,20 @@ public class OfficeTest {
  }
  @Test(expected=IOException.class) public void invalid()throws Exception{open("test","bad");}
  @Test(expected=IOException.class) public void rejectDTD()throws Exception{open("word/document.xml","<!DOCTYPE doc><doc/>");}
+ @Test public void docxRoundTrip()throws Exception{
+  ByteArrayOutputStream b=new ByteArrayOutputStream();OfficeWriter.write(b,false,"Olá & PDF\nA < B");
+  String h=new Office(new ByteArrayInputStream(b.toByteArray())).pages.get("Word");
+  assertTrue(h.contains("Olá &amp; PDF"));assertTrue(h.contains("A &lt; B"));
+ }
+ @Test public void xlsxRoundTrip()throws Exception{
+  ByteArrayOutputStream b=new ByteArrayOutputStream();OfficeWriter.write(b,true,"Item\tPreço\nCaneta\t2,50\n=texto\t001");
+  String h=new Office(new ByteArrayInputStream(b.toByteArray())).pages.get("Planilha 1");
+  assertTrue(h.contains("<td>Caneta</td><td>2.50</td>"));assertTrue(h.contains("<td>=texto</td><td>001</td>"));
+ }
+ @Test public void slidesInOrder()throws Exception{
+  Office o=open("ppt/presentation.xml","<list xmlns:r='urn:test/relationships'><sldId id='300' r:id='b'/><sldId id='301' r:id='a'/></list>",
+   "ppt/_rels/presentation.xml.rels","<rels><Relationship Id='a' Target='slides/slide1.xml'/><Relationship Id='b' Target='slides/slide2.xml'/></rels>",
+   "ppt/slides/slide1.xml","<p><t>B</t></p>","ppt/slides/slide2.xml","<p><t>A</t></p>");
+  assertEquals("<p>A</p>",o.pages.get("Slide 1"));assertEquals(2,o.pages.size());
+ }
 }

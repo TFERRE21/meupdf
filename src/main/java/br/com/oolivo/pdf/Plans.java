@@ -19,7 +19,7 @@ final class Plans {
   a=owner;
   int n=a.db.getInt("launches",0)+1;
   a.db.edit().putInt("launches",n).apply();
-  eligible=n%3==0&&System.currentTimeMillis()-a.db.getLong("adTime",0)>86400000L;
+  eligible=(n==1||n%3==0||!a.db.contains("adTime"))&&System.currentTimeMillis()-a.db.getLong("adTime",0)>86400000L;
   privacy=UserMessagingPlatform.getConsentInformation(a);
   client=BillingClient.newBuilder(a).setListener((result,list)->{
    if(ok(result))refresh();else if(result.getResponseCode()!=1)a.toast("Não foi possível concluir a compra.");
@@ -27,7 +27,7 @@ final class Plans {
  }
  boolean ok(BillingResult r){return r.getResponseCode()==BillingClient.BillingResponseCode.OK;}
  void resume(){
-  if(ad!=null)ad.resume();
+  if(ad!=null)ad.resume();else if(slot!=null)slot.post(this::maybeAd);
   if(client.isReady()){refresh();return;}
   if(connecting)return;
   connecting=true;
@@ -52,23 +52,26 @@ final class Plans {
   });
   QueryProductDetailsParams.Product item=QueryProductDetailsParams.Product.newBuilder().setProductId(SKU).setProductType(SUB).build();
   client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(Collections.singletonList(item)).build(),(r,data)->{
-   if(!ok(r)||a.isDestroyed())return;
+   if(a.isDestroyed())return;
+   a.runOnUiThread(()->{product=null;price=null;token=null;});
+   if(!ok(r))return;
    for(ProductDetails d:data.getProductDetailsList())if(d.getSubscriptionOfferDetails()!=null)
     for(ProductDetails.SubscriptionOfferDetails offer:d.getSubscriptionOfferDetails()){
      if(offer.getOfferId()!=null||!offer.getBasePlanId().equals("mensal"))continue;
      List<ProductDetails.PricingPhase> phases=offer.getPricingPhases().getPricingPhaseList();
-     if(phases.size()!=1||!"P1M".equals(phases.get(0).getBillingPeriod())||phases.get(0).getRecurrenceMode()!=ProductDetails.RecurrenceMode.INFINITE_RECURRING)continue;
+     if(phases.size()!=1||phases.get(0).getPriceAmountMicros()!=5000000L||!"BRL".equals(phases.get(0).getPriceCurrencyCode())||!"P1M".equals(phases.get(0).getBillingPeriod())||phases.get(0).getRecurrenceMode()!=ProductDetails.RecurrenceMode.INFINITE_RECURRING)continue;
      a.runOnUiThread(()->{product=d;token=offer.getOfferToken();price=phases.get(0).getFormattedPrice();});return;
     }
   });
  }
  void show(){
-  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(active?"Oolivo Pro ativo":"Escolha seu plano")
-   .setMessage("GRÁTIS\nLeitura e anotações em PDF, voz, modo Pregação e visualização simplificada de DOCX e XLSX. Banner ocasional na biblioteca.\n\nOOLIVO PRO\nTudo do gratuito, sem anúncios. Imprima ou salve em PDF o texto do Word ou a aba aberta do Excel pelo Android. O layout pode mudar.\n\n"+(active?"Gerencie sua assinatura no Google Play.":product==null?"Assinatura indisponível no momento.":price+" por mês. Renovação automática até cancelar no Google Play."))
+  final ProductDetails selected=product;final String offerToken=token;
+  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(active?"Oolivo Premium ativo":"Escolha seu plano")
+   .setMessage("GRÁTIS\nLeitura e anotações em PDF, voz, modo Pregação e visualização simplificada de DOCX, XLSX e PPTX. Banner ocasional na biblioteca.\n\nOOLIVO PREMIUM\nTudo do gratuito, sem anúncios. Salve documentos DOCX e planilhas XLSX simples. Exporte o conteúdo em tela para PDF. Imagens, fórmulas e layout original não são preservados.\n\n"+(active?"Gerencie sua assinatura no Google Play.":product==null?"R$ 5,00 por mês. Assinatura ainda indisponível no Google Play.":price+" por mês. Renovação automática até cancelar no Google Play."))
    .setNegativeButton("Fechar",null).setNeutralButton("Restaurar",(d,w)->{resume();a.toast("Consultando o Google Play…");});
   if(active)b.setPositiveButton("Gerenciar",(d,w)->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/account/subscriptions?sku="+SKU+"&package="+a.getPackageName())));}catch(Exception e){a.toast("Abra Assinaturas no Google Play.");}});
   else if(product!=null&&checked)b.setPositiveButton("Assinar",(d,w)->{
-   BillingFlowParams.ProductDetailsParams p=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product).setOfferToken(token).build();
+   BillingFlowParams.ProductDetailsParams p=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(selected).setOfferToken(offerToken).build();
    if(!ok(client.launchBillingFlow(a,BillingFlowParams.newBuilder().setProductDetailsParamsList(Collections.singletonList(p)).build())))a.toast("Compra indisponível. Tente mais tarde.");
   });
   b.show();
@@ -85,23 +88,27 @@ final class Plans {
  }
  boolean visible(){return !a.isDestroyed()&&!a.isFinishing()&&a.foreground&&a.home!=null&&a.home.isShown()&&!a.busy&&!active;}
  void maybeAd(){
-  if(!eligible||!checked||requested||slot==null||!visible())return;
+  if(!eligible||(!checked&&!a.getString(R.string.banner_id).startsWith("ca-app-pub-3940256099942544/"))||requested||slot==null||!visible())return;
   requested=true;
+  if(a.getString(R.string.banner_id).startsWith("ca-app-pub-3940256099942544/")){display();return;}
   privacy.requestConsentInfoUpdate(a,new ConsentRequestParameters.Builder().build(),()->{
    if(!visible())return;
    UserMessagingPlatform.loadAndShowConsentFormIfRequired(a,error->{
     if(error!=null||!privacy.canRequestAds()||!visible())return;
+    display();
+   });
+  },error->{});
+ }
+ void display(){
     MobileAds.initialize(a,status->a.runOnUiThread(()->{
      if(!visible()||!eligible)return;
-     ad=new AdView(a);ad.setAdSize(AdSize.BANNER);ad.setAdUnitId("ca-app-pub-3940256099942544/6300978111");
+     ad=new AdView(a);ad.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(a,Math.max(200,(int)(slot.getWidth()/a.getResources().getDisplayMetrics().density))));ad.setAdUnitId(a.getString(R.string.banner_id));
      ad.setAdListener(new AdListener(){
-      public void onAdLoaded(){if(!visible()){removeAd();return;}a.db.edit().putLong("adTime",System.currentTimeMillis()).apply();slot.setPadding(0,a.dp(32),0,a.dp(24));}
+      public void onAdLoaded(){if(!visible()){removeAd();return;}a.db.edit().putLong("adTime",System.currentTimeMillis()).apply();slot.setPadding(0,a.dp(26),0,a.dp(24));}
       public void onAdFailedToLoad(LoadAdError e){removeAd();}
      });
      slot.addView(ad);ad.loadAd(new AdRequest.Builder().build());
     }));
-   });
-  },error->{});
  }
  void removeAd(){if(ad!=null){AdView old=ad;ad=null;if(old.getParent()!=null)((ViewGroup)old.getParent()).removeView(old);old.destroy();}}
  void close(){removeAd();client.endConnection();}
