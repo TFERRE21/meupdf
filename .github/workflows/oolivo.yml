@@ -21,7 +21,7 @@ jobs:
         with:
           gradle-version: '8.13'
       - run: gradle bundleRelease --stacktrace
-      - name: Assinar quando configurado
+      - name: Assinar e validar o AAB com a chave de upload
         if: github.ref == 'refs/heads/main'
         env:
           STORE: ${{ secrets.OOLIVO_KEYSTORE_BASE64 }}
@@ -32,21 +32,21 @@ jobs:
           set -eu
           mkdir -p out
           cp build/outputs/bundle/release/*.aab out/Oolivo-unsigned.aab
-          if [ -z "$STORE" ]; then
-            echo "::warning::Sem chave de upload. Bundle somente para conferência."
-            exit 0
+          if [ -z "$STORE" ] || [ -z "$PASS" ] || [ -z "$ALIAS_NAME" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Verifique os quatro secrets OOLIVO em Settings > Secrets and variables > Actions > Secrets."
+            exit 1
           fi
           umask 077
           ks=$(mktemp)
           trap 'rm -f "$ks"' EXIT
           printf '%s' "$STORE" | base64 -d > "$ks"
           jarsigner -keystore "$ks" -storepass:env PASS -keypass:env KEY_PASS -signedjar out/Oolivo-PDF.aab out/Oolivo-unsigned.aab "$ALIAS_NAME"
-          jarsigner -verify -verbose out/Oolivo-PDF.aab > verify.txt
-          grep -F 'jar verified.' verify.txt
+          jarsigner -verify -strict -keystore "$ks" -storepass:env PASS out/Oolivo-PDF.aab "$ALIAS_NAME"
+          sha256sum out/Oolivo-PDF.aab
           rm out/Oolivo-unsigned.aab
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:
           name: Oolivo-PDF
-          path: out/*.aab
+          path: out/Oolivo-PDF.aab
           if-no-files-found: error
