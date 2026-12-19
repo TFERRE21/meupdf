@@ -39,10 +39,11 @@ public class Main extends Activity {
   }
   timer.postDelayed(this,1000);
  }};
+ boolean adult;
  Account account; Editor editor;
  void edit(boolean sheet,String initial){editor=new Editor(this,sheet,initial);editor.show();}
  Plans plans;
- protected void onResume(){super.onResume();foreground=true;plans.resume();account.refresh();}
+ protected void onResume(){super.onResume();foreground=true;if(adult){plans.resume();account.refresh();}}
  protected void onPause(){foreground=false;if(editor!=null)editor.draft();if(plans.ad!=null)plans.ad.pause();remember();super.onPause();}
  void remember(){if(!id.isEmpty())db.edit().putInt(id+"pos",index).apply();}
  void menu(String title,String[] labels,java.util.function.IntConsumer action){
@@ -247,8 +248,8 @@ public class Main extends Activity {
   ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);brand.addView(logo,dp(36),dp(36));
   TextView name=label(brand,"  Oolivo PDF",24,fg,true);name.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
   TextView settings=label(brand,"Menu  ☰",15,fg,true);settings.setLayoutParams(new LinearLayout.LayoutParams(-2,-1));settings.setOnClickListener(v->{if(!busy)options();});
-  TextView profile=label(body,account.user().isEmpty()?"Entrar ou criar conta   →":"Minha conta   •   @"+account.user()+"    ›",15,dark?mint:0xff006657,true);
-  profile.setMinHeight(dp(46));profile.setOnClickListener(v->account.show());
+  if(adult){TextView profile=label(body,account.user().isEmpty()?"Entrar ou criar conta   →":"Minha conta   •   @"+account.user()+"    ›",15,dark?mint:0xff006657,true);
+  profile.setMinHeight(dp(46));profile.setOnClickListener(v->account.show());}
   String last=db.getString("last","");
   LinearLayout hero=panel(body,16,0xff10273f,0xff154b5d,0xff087565);
   label(hero,last.isEmpty()?"BIBLIOTECA":"CONTINUE LENDO",11,mint,true).setLetterSpacing(.13f);
@@ -287,11 +288,11 @@ public class Main extends Activity {
    LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(48),1);l.topMargin=dp(8);if(sheet)l.leftMargin=dp(8);t.setLayoutParams(l);
    t.setOnClickListener(v->edit(sheet,null));
   }
-  LinearLayout plan=panel(body,12,0xff12283e,0xff213e59);
+  if(adult){LinearLayout plan=panel(body,12,0xff12283e,0xff213e59);
   label(plan,plans.active?"Oolivo Premium   •   Ativo":"Oolivo Premium    →",17,mint,true);
   label(plan,plans.active?"Gerenciar assinatura":"R$ 5,00/mês  •  Sem anúncios e com exportação Office",13,Color.WHITE,false);
   plan.setOnClickListener(v->plans.show());
-  plans.attach(body);
+  plans.attach(body);}
   label(body,"\nPDFs recentes",19,fg,true);
   ArrayList<String> ids=new ArrayList<>();for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
   ids.sort((a,b)->Long.compare(db.getLong(b+"time",0),db.getLong(a+"time",0)));
@@ -429,7 +430,7 @@ public class Main extends Activity {
  void optionGroups(String unused,String[] names,java.util.function.IntConsumer action){
   String[] groups={"Biblioteca","Leitura e voz","Anotações","Estudo e IA","Backup e atualização"};
   int[][] ids={{0,1,2,22,11,12},{23,4,24,7,8,9,10,20,21},{13,14,15},{3,16,17,18},{5,6,19}};
-  menu("Oolivo PDF   •   2.6",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
+  menu("Oolivo PDF   •   2.7",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
  }
  void options(){
   optionGroups("Oolivo PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões",db.getBoolean("awake",false)?"Permitir que a tela apague":"Manter a tela acesa ao ler","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz","Gerenciar PDF aberto","Miniaturas de páginas",db.getBoolean("hide",true)?"Manter controles ao rolar":"Ocultar controles ao rolar"},i->{
@@ -508,7 +509,7 @@ public class Main extends Activity {
  }
  int speechToken;
  void stopVoice(){speechToken++;if(voice!=null)voice.stop();}
- void listen(int p){
+ void listen(int p){if(!adult&&(!ready||voice.getVoice()==null||voice.getVoice().isNetworkConnectionRequired())){toast("Escolha uma voz offline.");return;}
   stopVoice();int token=speechToken;
   if(!ready){toast("Confira o mecanismo de voz do Android.");return;}
   extract(p,t->{
@@ -536,7 +537,7 @@ public class Main extends Activity {
   button(bottom,"Ritmo",()->menu("Velocidade",new String[]{"0,75×","1×","1,25×","1,5×","2×"},i->voice.setSpeechRate(new float[]{.75f,1,1.25f,1.5f,2}[i])));
   button(bottom,"Voz",()->{
    ArrayList<android.speech.tts.Voice> voices=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
-   if(ready&&voice.getVoices()!=null)for(android.speech.tts.Voice a:voice.getVoices())if(a.getLocale().getLanguage().equals("pt")){voices.add(a);labels.add(a.getName()+(a.isNetworkConnectionRequired()?" • online":""));}
+   if(ready&&voice.getVoices()!=null)for(android.speech.tts.Voice a:voice.getVoices())if((adult||!a.isNetworkConnectionRequired())&&a.getLocale().getLanguage().equals("pt")){voices.add(a);labels.add(a.getName()+(a.isNetworkConnectionRequired()?" • online":""));}
    menu("Vozes em português",labels.toArray(new String[0]),i->{voice.setVoice(voices.get(i));voice.speak("Olá, vamos estudar?",0,null,"teste");});
   });
   Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);LinearLayout turn=new LinearLayout(this);box.addView(turn,-1,dp(46));
@@ -546,7 +547,7 @@ public class Main extends Activity {
   button(turn,"Próxima ›",()->{if(current+1<count){dialog.dismiss();go(current+1);extract(current+1,this::reader);}});
   dialog.setContentView(box);dialog.show();
  }
- void ai(String t){
+ void ai(String t){if(!adult){toast("IA indisponível neste modo.");return;}
   if(key.isEmpty()){ask("Groq • chave apenas nesta sessão","Chave API Groq",s->{key=s;ai(t);});return;}
   String[] prompts={"Resuma","Explique de forma simples","Crie flashcards com perguntas e respostas","Crie 20 itens inéditos estilo Quadrix, certo ou errado, com gabarito comentado ao final","Crie 20 itens inéditos estilo Cebraspe com gabarito comentado ao final","Perguntar sobre o trecho","Resumir PDF (até 30 mil caracteres)"};
   menu("IA • envia texto à Groq • pode haver custo",prompts,i->{
@@ -561,7 +562,7 @@ public class Main extends Activity {
    else send(t,prompts[i]);
   });
  }
- void send(String t,String q){
+ void send(String t,String q){if(!adult)return;
   String excerpt=t.substring(0,Math.min(30000,t.length()));
   new AlertDialog.Builder(this).setMessage("Enviar "+excerpt.length()+" caracteres, sua pergunta e o histórico desta conversa à Groq? Evite dados sigilosos.").setNegativeButton("Cancelar",null).setPositiveButton("Enviar",(d,w)->{
    toast("Consultando IA…");String context=history;
@@ -631,7 +632,7 @@ public class Main extends Activity {
  }
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  public void onCreate(Bundle state){
-  super.onCreate(state);
+  super.onCreate(state);adult=getIntent().getBooleanExtra("adult",false);
   db=getSharedPreferences("library",0);account=new Account(this);plans=new Plans(this);tone=db.getInt("tone",0);
   com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
   voice=new android.speech.tts.TextToSpeech(this,status->{if(status==0&&voice!=null)ready=voice.setLanguage(new Locale("pt","BR"))>=0;});

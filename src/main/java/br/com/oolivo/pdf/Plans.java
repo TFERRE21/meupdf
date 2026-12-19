@@ -16,7 +16,7 @@ final class Plans {
  AdView ad; LinearLayout slot;
  ProductDetails product;String token,price;
  Plans(Main owner){
-  a=owner;
+  a=owner;if(!a.adult){privacy=null;client=null;return;}
   int n=a.db.getInt("launches",0)+1;
   a.db.edit().putInt("launches",n).apply();
   eligible=n-a.db.getInt("lastBannerLaunch",-3)>=3 && System.currentTimeMillis()-a.db.getLong("adTime",0)>=86400000L;
@@ -64,7 +64,7 @@ final class Plans {
     }
   });
  }
- void show(){
+ void show(){if(!a.adult){a.toast("Recurso indisponível nesta sessão.");return;}
   final ProductDetails selected=product;final String offerToken=token;
   AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(active?"Oolivo Premium ativo":"Escolha seu plano")
    .setMessage("GRÁTIS\nLeitura e anotações em PDF, voz, modo Pregação e visualização simplificada de DOCX, XLSX e PPTX. Banner ocasional na biblioteca.\n\nOOLIVO PREMIUM\nTudo do gratuito, sem anúncios. Salve documentos DOCX e planilhas XLSX simples. Exporte o conteúdo em tela para PDF. Imagens, fórmulas e layout original não são preservados.\n\n"+(active?"Gerencie sua assinatura no Google Play.":product==null?"R$ 5,00 por mês. Assinatura ainda indisponível no Google Play.":price+" por mês. Renovação automática até cancelar no Google Play."))
@@ -117,5 +117,5 @@ final class Plans {
     }));
  }
  void removeAd(){if(ad!=null){AdView old=ad;ad=null;if(old.getParent()!=null)((ViewGroup)old.getParent()).removeView(old);old.destroy();if(slot!=null)slot.setPadding(0,0,0,0);}}
- void close(){removeAd();client.endConnection();}
+ void close(){removeAd();if(client!=null)client.endConnection();}
 }
