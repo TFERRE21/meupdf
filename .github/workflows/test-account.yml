@@ -1,0 +1,37 @@
+name: Oolivo • teste de conta temporária
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/test-account.yml']
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Cadastro, login, renovação e exclusão
+        run: |
+          python3 - <<'PY'
+          import requests, secrets
+          root='https://mcucgknrihzpivrzleld.supabase.co'
+          key='sb_publishable_EPs9seTplv_3N3Ec6581Gw_LZVGUtGB'
+          user='qa_'+secrets.token_hex(9)
+          password=secrets.token_urlsafe(24)
+          fn='/functions/v1/oolivo-account'
+          def call(path, body, token=None):
+              headers={'apikey':key}
+              if token: headers['Authorization']='Bearer '+token
+              r=requests.post(root+path,json=body,headers=headers,timeout=20,allow_redirects=False)
+              print(path, r.status_code)
+              r.raise_for_status()
+              return r.json()
+          call(fn,dict(action='register',username=user,password=password))
+          data=call('/auth/v1/token?grant_type=password',dict(email=user+'@accounts.oolivo.invalid',password=password))
+          try:
+              data=call('/auth/v1/token?grant_type=refresh_token',dict(refresh_token=data['refresh_token']))
+              assert data['user']['user_metadata']['username']==user
+          finally:
+              call(fn,dict(action='delete',password=password),data['access_token'])
+          print("Ciclo concluído")
+          PY
