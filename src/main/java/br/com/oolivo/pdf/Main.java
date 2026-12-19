@@ -305,6 +305,11 @@ public class Main extends Activity {
    item.setOnLongClickListener(v->{manage(a);return true;});
    TextView more=label(item,"Opções   ⋯",14,dark?mint:0xff006b59,true);more.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);more.setMinHeight(dp(38));more.setOnClickListener(v->manage(a));
   }
+  TextView policy=label(body,"Política de privacidade",15,dark?mint:0xff006657,true);
+  policy.setGravity(Gravity.CENTER);policy.setMinHeight(dp(48));
+  policy.setOnClickListener(v->{try(java.io.InputStream in=getAssets().open("privacidade.txt");java.util.Scanner scan=new java.util.Scanner(in,"UTF-8").useDelimiter("\\A")){
+   new AlertDialog.Builder(this).setTitle("Privacidade").setMessage(scan.next()).setPositiveButton("Fechar",null).show();
+  }catch(Exception e){toast("Contato: tjesusferreira19@gmail.com");}});
   shell.addView(home,-1,-1);awake();
  }
  void resumeDoc(String a){if(id.equals(a)){home.setVisibility(8);awake();return;}open(Uri.fromFile(new File(getFilesDir(),a+".pdf")));}

@@ -1,0 +1,28 @@
+Política de Privacidade do Oolivo PDF
+Oolivo Tecnologia • Versão 2.7 • 19 de dezembro de 2026
+
+Contato para privacidade, suporte e pedidos de exclusão
+tjesusferreira19@gmail.com
+
+Leitura e arquivos
+
+Você pode ler e anotar documentos sem criar uma conta. O aplicativo usa os arquivos selecionados por você e armazena localmente cópias de PDFs, marcações, preferências, histórico, progresso e rascunhos. A biblioteca é compartilhada pelas pessoas que usam o mesmo perfil no aparelho. Sair da conta não apaga esses documentos. Não há sincronização automática dos documentos com a conta Oolivo. Quando você exporta, imprime, faz backup ou abre arquivos em outro aplicativo, a cópia fica sujeita ao serviço e ao destino escolhidos. A leitura em voz alta usa o mecanismo de voz configurado no Android, que pode processar texto pela rede se você selecionar uma voz online na sessão adulta.
+
+Faixa etária e crianças
+
+O público inclui leitores a partir de 9 anos. A tela inicial usa a faixa etária apenas para definir o modo de uso local. Não enviamos essa escolha ao servidor. Para menores de 18 anos e quem não informa a idade, o aplicativo desativa o cadastro, as compras, as solicitações de anúncios e o envio de texto para inteligência artificial. A leitura por voz nesse modo exige uma voz identificada como offline pelo Android. Responsáveis podem pedir esclarecimentos ou exclusão de cadastro pelo contato acima.
+
+Dados opcionais na sessão adulta
+
+• Conta. Quando você cria uma conta, o Supabase Auth recebe o nome de usuário e a senha para autenticação. Usamos um identificador interno derivado do usuário, sem solicitar seu e-mail pessoal. O serviço gera identificadores e tokens de sessão. Os tokens são protegidos no aparelho com o Android Keystore. Dados técnicos de conexão, como IP, podem ser processados para segurança e prevenção de abuso. A limitação de cadastros usa um identificador derivado da conexão, com janela de uma hora e limpeza de entradas vencidas em cadastros posteriores.
+• Assinatura. O Google Play processa a compra. O aplicativo consulta identificadores de produto, token e estado da compra para validar ou restaurar o Premium. O aplicativo não solicita os dados do cartão. A assinatura é gerenciada na conta Google Play.
+• Anúncios. Para adultos sem Premium, o Google AdMob e seus componentes de consentimento podem processar endereço IP, localização aproximada inferida do IP, identificadores de dispositivo ou aplicativo, interações com anúncios, informações de desempenho e diagnósticos para exibição, medição, segurança e prevenção de fraude. Ajuste as opções de privacidade dos anúncios na biblioteca quando disponíveis. Consulte https://policies.google.com/privacy.
+• Assistente de IA. Se você fornecer uma chave pessoal da Groq e confirmar o envio, o app envia à Groq a pergunta, o texto escolhido ou extraído do PDF (até 30 mil caracteres por solicitação), o histórico da conversa e a chave para autenticação. A chave é mantida em memória durante a sessão. Não envie dados confidenciais ou de terceiros sem autorização. Consulte https://groq.com/privacy-policy/.
+
+Controle e exclusão
+
+O cadastro permanece até ser excluído. Em Minha conta, escolha Excluir conta e confirme com sua senha. Sem acesso ao aplicativo, envie uma solicitação a tjesusferreira19@gmail.com com o nome de usuário, sem incluir a senha. Precisamos verificar a titularidade antes da exclusão. A exclusão remove o cadastro e as sessões no serviço de autenticação. Registros de segurança, cópias técnicas e transações podem permanecer conforme os prazos aplicáveis aos respectivos provedores. Para cancelar a assinatura, use a seção Assinaturas do Google Play.
+
+Para remover um PDF salvo, use as opções do documento. Limpar os dados do aplicativo no Android remove os dados locais, inclusive rascunhos. Arquivos originais, exportações e backups salvos fora do app devem ser apagados separadamente.
+
+As conexões com nossos serviços usam HTTPS. Os provedores podem processar dados fora do Brasil. Para solicitar acesso, correção, exclusão ou esclarecimentos, use o contato acima. Nunca envie sua senha ou chave de API.
