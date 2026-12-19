@@ -2,7 +2,7 @@
 <uses-permission android:name="android.permission.INTERNET"/>
 <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
 <application android:icon="@mipmap/oolivo" android:allowBackup="false" android:label="Oolivo PDF" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>
+<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-6472882150880001~9245424762"/>
 <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/pdf" android:scheme="content"/></intent-filter>

@@ -19,7 +19,7 @@ final class Plans {
   a=owner;
   int n=a.db.getInt("launches",0)+1;
   a.db.edit().putInt("launches",n).apply();
-  eligible=(n==1||n%3==0||!a.db.contains("adTime"))&&System.currentTimeMillis()-a.db.getLong("adTime",0)>86400000L;
+  eligible=n-a.db.getInt("lastBannerLaunch",-3)>=3 && System.currentTimeMillis()-a.db.getLong("adTime",0)>=86400000L;
   privacy=UserMessagingPlatform.getConsentInformation(a);
   client=BillingClient.newBuilder(a).setListener((result,list)->{
    if(ok(result))refresh();else if(result.getResponseCode()!=1)a.toast("Não foi possível concluir a compra.");
@@ -27,7 +27,7 @@ final class Plans {
  }
  boolean ok(BillingResult r){return r.getResponseCode()==BillingClient.BillingResponseCode.OK;}
  void resume(){
-  if(ad!=null)ad.resume();else if(slot!=null)slot.post(this::maybeAd);
+  if(ad!=null)ad.resume();
   if(client.isReady()){refresh();return;}
   if(connecting)return;
   connecting=true;
@@ -78,7 +78,7 @@ final class Plans {
  }
  void attach(LinearLayout body){
   slot=new LinearLayout(a);slot.setGravity(android.view.Gravity.CENTER);slot.setOrientation(1);body.addView(slot,-1,-2);
-  if(ad!=null&&!active){if(ad.getParent()!=null)((ViewGroup)ad.getParent()).removeView(ad);slot.addView(ad);}
+  if(ad!=null&&!active){slot.setPadding(0,a.dp(26),0,a.dp(24));if(ad.getParent()!=null)((ViewGroup)ad.getParent()).removeView(ad);slot.addView(ad);}
   TextView opt=a.label(body,"Privacidade dos anúncios",13,0xff71899c,false);
   opt.setGravity(17);opt.setMinHeight(a.dp(48));
   opt.setOnClickListener(v->{if(privacy.getPrivacyOptionsRequirementStatus()==ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED)
@@ -88,28 +88,34 @@ final class Plans {
  }
  boolean visible(){return !a.isDestroyed()&&!a.isFinishing()&&a.foreground&&a.home!=null&&a.home.isShown()&&!a.busy&&!active;}
  void maybeAd(){
-  if(!eligible||!checked||requested||slot==null||!visible())return;
+  if(!checked||requested||slot==null||!visible())return;
   requested=true;
-  if(a.getString(R.string.banner_id).startsWith("ca-app-pub-3940256099942544/")){display();return;}
   privacy.requestConsentInfoUpdate(a,new ConsentRequestParameters.Builder().build(),()->{
    if(!visible())return;
    UserMessagingPlatform.loadAndShowConsentFormIfRequired(a,error->{
-    if(error!=null||!privacy.canRequestAds()||!visible())return;
+    if(error!=null||!eligible||!privacy.canRequestAds()||!visible())return;
     display();
    });
   },error->{});
  }
  void display(){
     MobileAds.initialize(a,status->a.runOnUiThread(()->{
-     if(!visible()||!eligible)return;
+     if(!visible()||!eligible||!privacy.canRequestAds()||slot.getWidth()<=0)return;
      ad=new AdView(a);ad.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(a,Math.max(200,(int)(slot.getWidth()/a.getResources().getDisplayMetrics().density))));ad.setAdUnitId(a.getString(R.string.banner_id));
+     final AdView banner=ad;
      ad.setAdListener(new AdListener(){
-      public void onAdLoaded(){if(!visible()){removeAd();return;}a.db.edit().putLong("adTime",System.currentTimeMillis()).apply();slot.setPadding(0,a.dp(26),0,a.dp(24));}
-      public void onAdFailedToLoad(LoadAdError e){removeAd();}
+      public void onAdLoaded(){
+       if(ad!=banner)return;
+       if(!visible()||!privacy.canRequestAds()){removeAd();return;}
+       eligible=false;
+       a.db.edit().putLong("adTime",System.currentTimeMillis()).putInt("lastBannerLaunch",a.db.getInt("launches",0)).apply();
+       a.timer.postDelayed(()->{if(ad==banner)removeAd();},29000L);
+      }
+      public void onAdFailedToLoad(LoadAdError e){if(ad==banner)removeAd();}
      });
      slot.setPadding(0,a.dp(26),0,a.dp(24));slot.addView(ad);ad.loadAd(new AdRequest.Builder().build());
     }));
  }
- void removeAd(){if(ad!=null){AdView old=ad;ad=null;if(old.getParent()!=null)((ViewGroup)old.getParent()).removeView(old);old.destroy();}}
+ void removeAd(){if(ad!=null){AdView old=ad;ad=null;if(old.getParent()!=null)((ViewGroup)old.getParent()).removeView(old);old.destroy();if(slot!=null)slot.setPadding(0,0,0,0);}}
  void close(){removeAd();client.endConnection();}
 }
