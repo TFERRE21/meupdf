@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: gradle bundleRelease --stacktrace
+      - run: gradle testReleaseUnitTest bundleRelease --stacktrace
       - name: Assinar e validar o AAB com a chave de upload
         if: github.ref == 'refs/heads/main'
         env:
