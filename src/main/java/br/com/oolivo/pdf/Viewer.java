@@ -28,7 +28,7 @@ final class Viewer extends Dialog {
   });
  }
  Viewer(Main owner,Office data,Uri uri){
-  super(owner,android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);a=owner;book=data;
+  super(owner,android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);a=owner;book=data;web=new WebView(a);
   LinearLayout layout=new LinearLayout(a);layout.setOrientation(1);layout.setBackgroundColor(a.navy);
   layout.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   top=new LinearLayout(a);layout.addView(top,-1,a.dp(52));
@@ -48,7 +48,7 @@ final class Viewer extends Dialog {
    }catch(Exception e){a.toast("Instale um editor compatível ou verifique a permissão de escrita.");}
    if(i==3)print();
   }));save.setBackgroundColor(0xff087965);
-  web=new WebView(a);WebSettings settings=web.getSettings();
+  WebSettings settings=web.getSettings();
   settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setBlockNetworkLoads(true);
   settings.setBuiltInZoomControls(true);settings.setDisplayZoomControls(false);
   web.setWebViewClient(new WebViewClient(){public void onPageFinished(WebView v,String url){ready=true;}});

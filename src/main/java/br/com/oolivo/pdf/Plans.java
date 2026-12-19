@@ -88,7 +88,7 @@ final class Plans {
  }
  boolean visible(){return !a.isDestroyed()&&!a.isFinishing()&&a.foreground&&a.home!=null&&a.home.isShown()&&!a.busy&&!active;}
  void maybeAd(){
-  if(!eligible||(!checked&&!a.getString(R.string.banner_id).startsWith("ca-app-pub-3940256099942544/"))||requested||slot==null||!visible())return;
+  if(!eligible||!checked||requested||slot==null||!visible())return;
   requested=true;
   if(a.getString(R.string.banner_id).startsWith("ca-app-pub-3940256099942544/")){display();return;}
   privacy.requestConsentInfoUpdate(a,new ConsentRequestParameters.Builder().build(),()->{
@@ -107,7 +107,7 @@ final class Plans {
       public void onAdLoaded(){if(!visible()){removeAd();return;}a.db.edit().putLong("adTime",System.currentTimeMillis()).apply();slot.setPadding(0,a.dp(26),0,a.dp(24));}
       public void onAdFailedToLoad(LoadAdError e){removeAd();}
      });
-     slot.addView(ad);ad.loadAd(new AdRequest.Builder().build());
+     slot.setPadding(0,a.dp(26),0,a.dp(24));slot.addView(ad);ad.loadAd(new AdRequest.Builder().build());
     }));
  }
  void removeAd(){if(ad!=null){AdView old=ad;ad=null;if(old.getParent()!=null)((ViewGroup)old.getParent()).removeView(old);old.destroy();}}

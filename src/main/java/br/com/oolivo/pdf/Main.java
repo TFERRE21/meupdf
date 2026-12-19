@@ -291,6 +291,7 @@ public class Main extends Activity {
   label(plan,plans.active?"Oolivo Premium   •   Ativo":"Oolivo Premium    →",17,mint,true);
   label(plan,plans.active?"Gerenciar assinatura":"R$ 5,00/mês  •  Sem anúncios e com exportação Office",13,Color.WHITE,false);
   plan.setOnClickListener(v->plans.show());
+  plans.attach(body);
   label(body,"\nPDFs recentes",19,fg,true);
   ArrayList<String> ids=new ArrayList<>();for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
   ids.sort((a,b)->Long.compare(db.getLong(b+"time",0),db.getLong(a+"time",0)));
@@ -303,7 +304,7 @@ public class Main extends Activity {
    item.setOnLongClickListener(v->{manage(a);return true;});
    TextView more=label(item,"Opções   ⋯",14,dark?mint:0xff006b59,true);more.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);more.setMinHeight(dp(38));more.setOnClickListener(v->manage(a));
   }
-  shell.addView(home,-1,-1);plans.attach(body);awake();
+  shell.addView(home,-1,-1);awake();
  }
  void resumeDoc(String a){if(id.equals(a)){home.setVisibility(8);awake();return;}open(Uri.fromFile(new File(getFilesDir(),a+".pdf")));}
  void alignMenu(){
