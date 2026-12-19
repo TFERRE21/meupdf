@@ -12,12 +12,12 @@ import java.util.*;
 final class Plans {
  static final String SKU="oolivo_pro", SUB=BillingClient.ProductType.SUBS;
  final Main a;final BillingClient client;final ConsentInformation privacy;
- boolean active,checked,requested,eligible,connecting;
+ boolean paidByPlay,complimentary,active,checked,requested,eligible,connecting;
  AdView ad; LinearLayout slot;
  ProductDetails product;String token,price;
  Plans(Main owner){
   a=owner;if(!a.adult){privacy=null;client=null;return;}
-  int n=a.db.getInt("launches",0)+1;
+  syncPlan();int n=a.db.getInt("launches",0)+1;
   a.db.edit().putInt("launches",n).apply();
   eligible=n-a.db.getInt("lastBannerLaunch",-3)>=3 && System.currentTimeMillis()-a.db.getLong("adTime",0)>=86400000L;
   privacy=UserMessagingPlatform.getConsentInformation(a);
@@ -26,7 +26,15 @@ final class Plans {
   }).enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).enableAutoServiceReconnection().build();
  }
  boolean ok(BillingResult r){return r.getResponseCode()==BillingClient.BillingResponseCode.OK;}
+ boolean syncPlan(){
+  boolean was=active;
+  complimentary=a.adult&&a.account.complimentary();
+  active=paidByPlay||complimentary;
+  if(active)removeAd();
+  return was!=active;
+ }
  void resume(){
+  if(syncPlan()&&a.home!=null&&a.home.isShown())a.dashboard();
   if(ad!=null)ad.resume();
   if(client.isReady()){refresh();return;}
   if(connecting)return;
@@ -45,7 +53,7 @@ final class Plans {
     if(!p.isAcknowledged())client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(),result->{if(!ok(result))a.runOnUiThread(()->a.toast("Reabra o app com internet para confirmar a assinatura."));});
    }
    final boolean granted=paid;
-   a.runOnUiThread(()->{if(a.isDestroyed())return;boolean changed=active!=granted;active=granted;checked=true;
+   a.runOnUiThread(()->{if(a.isDestroyed())return;paidByPlay=granted;boolean changed=syncPlan();checked=true;
     if(active)removeAd();
     if(changed&&a.home!=null&&a.home.isShown())a.dashboard();else maybeAd();
    });
@@ -67,8 +75,9 @@ final class Plans {
  void show(){if(!a.adult){a.toast("Recurso indisponível nesta sessão.");return;}
   final ProductDetails selected=product;final String offerToken=token;
   AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(active?"Oolivo Premium ativo":"Escolha seu plano")
-   .setMessage("GRÁTIS\nLeitura e anotações em PDF, voz, modo Pregação e visualização simplificada de DOCX, XLSX e PPTX. Banner ocasional na biblioteca.\n\nOOLIVO PREMIUM\nTudo do gratuito, sem anúncios. Salve documentos DOCX e planilhas XLSX simples. Exporte o conteúdo em tela para PDF. Imagens, fórmulas e layout original não são preservados.\n\n"+(active?"Gerencie sua assinatura no Google Play.":product==null?"R$ 5,00 por mês. Assinatura ainda indisponível no Google Play.":price+" por mês. Renovação automática até cancelar no Google Play."))
+   .setMessage("GRÁTIS\nLeitura e anotações em PDF, voz, modo Pregação e visualização simplificada de DOCX, XLSX e PPTX. Banner ocasional na biblioteca.\n\nOOLIVO PREMIUM\nTudo do gratuito, sem anúncios. Salve documentos DOCX e planilhas XLSX simples. Exporte o conteúdo em tela para PDF. Imagens, fórmulas e layout original não são preservados.\n\n"+(complimentary&&!paidByPlay?"Acesso de cortesia pela conta Oolivo. Não há cobrança.":active?"Gerencie sua assinatura no Google Play.":product==null?"R$ 5,00 por mês. Assinatura ainda indisponível no Google Play.":price+" por mês. Renovação automática até cancelar no Google Play."))
    .setNegativeButton("Fechar",null).setNeutralButton("Restaurar",(d,w)->{resume();a.toast("Consultando o Google Play…");});
+  if(complimentary&&!paidByPlay){b.show();return;}
   if(active)b.setPositiveButton("Gerenciar",(d,w)->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/account/subscriptions?sku="+SKU+"&package="+a.getPackageName())));}catch(Exception e){a.toast("Abra Assinaturas no Google Play.");}});
   else if(product!=null&&checked)b.setPositiveButton("Assinar",(d,w)->{
    BillingFlowParams.ProductDetailsParams p=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(selected).setOfferToken(offerToken).build();

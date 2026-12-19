@@ -25,8 +25,13 @@ final class Account {
     .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
   return gen.generateKey();
  }
+ boolean complimentary(){
+  if(user().isEmpty()||prefs.getLong("expires",0)<=System.currentTimeMillis())return false;
+  try{return read().optBoolean("complimentary",false);}catch(Exception e){return false;}
+ }
  void save(String name,JSONObject r)throws Exception{
-  JSONObject json=new JSONObject().put("token",r.getString("access_token")).put("renew",r.getString("refresh_token"));
+  JSONObject meta=r.getJSONObject("user").optJSONObject("app_metadata");
+  JSONObject json=new JSONObject().put("complimentary",meta!=null&&meta.optBoolean("oolivo_premium",false)).put("token",r.getString("access_token")).put("renew",r.getString("refresh_token"));
   Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());
   String encrypted=Base64.encodeToString(c.doFinal(json.toString().getBytes("UTF-8")),2);
   if(!prefs.edit().putString("user",name).putString("data",encrypted).putString("iv",Base64.encodeToString(c.getIV(),2))
@@ -75,7 +80,7 @@ final class Account {
    }catch(Exception e){if(!op.equals("refresh"))message="Confira sua conexão e tente novamente.";}
    if(op.equals("logout")&&redraw)message="Você saiu neste aparelho.";
    final String note=message;final boolean update=redraw;
-   a.runOnUiThread(()->{pending=false;if(a.isDestroyed())return;if(!note.isEmpty())a.toast(note);if(update&&a.home.isShown())a.dashboard();});
+   a.runOnUiThread(()->{pending=false;if(a.isDestroyed())return;boolean changed=a.plans.syncPlan();if(!note.isEmpty())a.toast(note);if((update||changed)&&a.home.isShown())a.dashboard();});
   });
  }
  void show(){
