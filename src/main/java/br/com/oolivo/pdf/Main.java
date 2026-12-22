@@ -99,7 +99,7 @@ public class Main extends Activity {
   if(f.exists()&&!f.delete()){toast("Não foi possível excluir a cópia.");return;}
   boolean active=a.equals(id);
   if(active){
-   stopVoice();speed=0;PdfRenderer old=pdf;pdf=null;if(old!=null)queue.execute(old::close);
+   stopVoice();speed=0;PdfRenderer old=pdf;pdf=null;documentPassword="";if(old!=null)queue.execute(old::close);
    id="";history="";count=0;index=0;cache.evictAll();marks.clear();undo.clear();redo.clear();
    title.setText("Oolivo PDF");counter.setText("Oolivo PDF");progress.setProgress(0);focus(false);
   }
@@ -210,7 +210,7 @@ public class Main extends Activity {
  void rewind(Deque<String> from,Deque<String> to){if(from.isEmpty()){toast("Sem alterações");return;}to.push(snapshot());restore(from.pop());autosave();}
  void smart(int p,Mark mark,int width,int height){
   work(()->{
-   try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(new File(getFilesDir(),id+".pdf"))){
+   try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=loadCurrentText()){
     ArrayList<com.tom_roush.pdfbox.text.TextPosition> glyphs=new ArrayList<>();
     com.tom_roush.pdfbox.text.PDFTextStripper strip=new com.tom_roush.pdfbox.text.PDFTextStripper(){
      protected void writeString(String text,List<com.tom_roush.pdfbox.text.TextPosition> positions){glyphs.addAll(positions);}
@@ -267,7 +267,7 @@ public class Main extends Activity {
  TextView title;
  LinearLayout header;
  ProgressBar progress;
- int navy=0xff11263c,mint=0xff48e2bc;
+ int navy=0xff102b3c,mint=0xff5de5c3;
  android.graphics.drawable.GradientDrawable shape(int radius,int... colors){
   android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
   if(colors.length==1)bg.setColor(colors[0]);else{bg.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TL_BR);bg.setColors(colors);}
@@ -293,49 +293,70 @@ public class Main extends Activity {
   home=new ScrollView(this);home.setClickable(true);home.setFillViewport(true);boolean dark=tone==2;
   int bg=dark?0xff0d1b2b:tone==1?0xfff6efdf:0xfff1f5f9,card=dark?0xff1b3247:Color.WHITE,fg=dark?Color.WHITE:navy,soft=dark?0xffabc0d2:0xff52687c;
   home.setBackgroundColor(bg);
-  LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(18),dp(16),dp(18),dp(32));home.addView(body,-1,-2);
+  LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(16),dp(12),dp(16),dp(28));home.addView(body,-1,-2);
   LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);body.addView(brand,-1,dp(52));
-  ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);brand.addView(logo,dp(36),dp(36));
+  ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);brand.addView(logo,dp(42),dp(42));
   TextView name=label(brand,"  Oolivo PDF",24,fg,true);name.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
-  TextView settings=label(brand,"Menu  ☰",15,fg,true);settings.setLayoutParams(new LinearLayout.LayoutParams(-2,-1));settings.setOnClickListener(v->{if(!busy)options();});
+  TextView settings=label(brand,"☰",22,fg,true);settings.setGravity(Gravity.CENTER);settings.setContentDescription("Menu de configurações");settings.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));settings.setOnClickListener(v->{if(!busy)options();});
   if(adult){TextView profile=label(body,account.user().isEmpty()?"Entrar ou criar conta   →":"Minha conta   •   @"+account.user()+"    ›",15,dark?mint:0xff006657,true);
   profile.setMinHeight(dp(46));profile.setOnClickListener(v->account.show());}
   String last=db.getString("last","");
   LinearLayout hero=panel(body,16,0xff10273f,0xff154b5d,0xff087565);
-  label(hero,last.isEmpty()?"BIBLIOTECA":"CONTINUE LENDO",11,mint,true).setLetterSpacing(.13f);
-  TextView headline=label(hero,last.isEmpty()?"Seu espaço de leitura":db.getString("name:"+last,"Documento"),23,Color.WHITE,true);
+  label(hero,last.isEmpty()?"SEUS DOCUMENTOS":"CONTINUE LENDO",11,mint,true).setLetterSpacing(.13f);
+  TextView headline=label(hero,last.isEmpty()?"Sua biblioteca de PDFs":db.getString("name:"+last,"Documento"),23,Color.WHITE,true);
   headline.setMaxLines(2);headline.setEllipsize(android.text.TextUtils.TruncateAt.END);
   if(!last.isEmpty()){
    int n=db.getInt(last+"pos",0)+1,total=Math.max(1,db.getInt(last+"total",1));
    label(hero,"Página "+n+" de "+total+"    •    "+n*100/total+"%",14,0xffd5f2ef,false);
    meter(hero,n*100/total,12,mint);
-  }else label(hero,"Abra uma apostila para começar.",15,0xffd5f2ef,false);
+  }else label(hero,"Selecione um documento do aparelho para começar.",15,0xffd5f2ef,false);
   TextView start=label(hero,last.isEmpty()?"+   Abrir PDF":"Retomar leitura    →",15,navy,true);
   start.setBackground(shape(13,mint));start.setGravity(Gravity.CENTER);
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(14);start.setLayoutParams(lp);
-  hero.setOnClickListener(v->{if(busy)return;if(last.isEmpty())top.getChildAt(0).performClick();else resumeDoc(last);});
+  start.setOnClickListener(v->{if(busy)return;if(last.isEmpty())top.getChildAt(0).performClick();else resumeDoc(last);});
+  if(!last.isEmpty()){
+   TextView add=label(hero,"+  Abrir novo PDF",15,Color.WHITE,true);
+   add.setGravity(Gravity.CENTER);add.setMinHeight(dp(48));add.setOnClickListener(v->top.getChildAt(0).performClick());
+  }
   LinearLayout shortcuts=new LinearLayout(this);body.addView(shortcuts,-1,dp(78));
-  String[] actions={"Biblioteca","★ Favoritos","Tema"};
+  String[] actions={"Biblioteca","Favoritos","Tema"};
   for(int j=0;j<3;j++){
-   int k=j;TextView t=label(shortcuts,actions[j],13,fg,true);t.setGravity(Gravity.CENTER);t.setBackground(shape(15,card));
-   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(52),1);l.topMargin=dp(13);if(j>0)l.leftMargin=dp(7);t.setLayoutParams(l);
+   int k=j;TextView t=label(shortcuts,new String[]{"▤","★","◐"}[j]+"\n"+actions[j],13,fg,true);t.setGravity(Gravity.CENTER);t.setBackground(shape(15,card));
+   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(64),1);l.topMargin=dp(8);if(j>0)l.leftMargin=dp(7);t.setLayoutParams(l);
    t.setOnClickListener(v->{if(!busy){if(k==2){tone=(tone+1)%3;db.edit().putInt("tone",tone).apply();theme();}else library(k==0?"":"*");}});
   }
 
-  LinearLayout toolCard=panel(body,4,card);
+  label(body,"Recentes",20,fg,true);
+  ArrayList<String> ids=new ArrayList<>();for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
+  ids.sort((a,b)->Long.compare(db.getLong(b+"time",0),db.getLong(a+"time",0)));
+  if(ids.isEmpty())label(body,"Nenhum PDF aberto recentemente.",14,soft,false);
+  for(String a:ids.subList(0,Math.min(3,ids.size()))){
+   LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(12),dp(9),dp(8),dp(9));item.setBackground(shape(14,card));
+   LinearLayout.LayoutParams il=new LinearLayout.LayoutParams(-1,-2);il.topMargin=dp(6);body.addView(item,il);
+   TextView badge=label(item,"PDF",11,0xffb52b3a,true);badge.setGravity(Gravity.CENTER);badge.setBackground(shape(10,0xffffe7e8));badge.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(48)));
+   LinearLayout meta=new LinearLayout(this);meta.setOrientation(1);meta.setPadding(dp(12),0,dp(4),0);item.addView(meta,new LinearLayout.LayoutParams(0,-2,1));
+   TextView doc=label(meta,(db.getBoolean(a+"star",false)?"★  ":"")+db.getString("name:"+a,"PDF"),16,fg,true);doc.setSingleLine();doc.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+   label(meta,db.getString(a+"folder","Geral")+"   •   Página "+(db.getInt(a+"pos",0)+1)+" / "+db.getInt(a+"total",1),13,soft,false);
+   item.setOnClickListener(v->{if(!busy)resumeDoc(a);});
+   item.setOnLongClickListener(v->{manage(a);return true;});
+   TextView more=label(item,"⋯",24,dark?mint:0xff006b59,true);more.setGravity(Gravity.CENTER);more.setContentDescription("Opções do documento");more.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));more.setOnClickListener(v->manage(a));
+  }
+  if(ids.size()>3){TextView all=label(body,"Ver todos os PDFs  ›",14,dark?mint:0xff006657,true);all.setMinHeight(dp(44));all.setOnClickListener(v->library(""));}
+
+  LinearLayout toolCard=panel(body,12,card);
   label(toolCard,"Ferramentas PDF",18,fg,true);
   label(toolCard,"Juntar arquivos  •  Extrair páginas  •  Imagens para PDF",13,soft,false);
   TextView toolsLink=label(toolCard,"Abrir ferramentas   →",15,dark?mint:0xff006657,true);
   toolsLink.setMinHeight(dp(42));
   toolCard.setOnClickListener(v->{if(!busy)pdfTools.show();});toolsLink.setOnClickListener(v->{if(!busy)pdfTools.show();});
-  label(body,"Abrir documento",18,fg,true);
+  label(body,"Abrir outros formatos",19,fg,true);
   LinearLayout docs=new LinearLayout(this);body.addView(docs,-1,dp(80));
-  for(int z=0;z<4;z++){
+  for(int z=1;z<4;z++){
    int n=z;LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);
-   tile.setBackground(shape(16,new int[]{0xffbd343e,0xff2458aa,0xff087457,0xffb54a1c}[n]));
-   LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,dp(70),1);size.leftMargin=n==0?0:dp(8);size.topMargin=dp(5);docs.addView(tile,size);
-   label(tile,new String[]{"PDF","Word","Excel","Slides"}[n],15,Color.WHITE,true).setGravity(Gravity.CENTER);
-   label(tile,new String[]{"Ler","DOCX","XLSX","PPTX"}[n],12,Color.WHITE,false).setGravity(Gravity.CENTER);
+   tile.setBackground(shape(14,card));
+   LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,dp(70),1);size.leftMargin=n==1?0:dp(8);size.topMargin=dp(5);docs.addView(tile,size);
+   label(tile,new String[]{"PDF","Word","Excel","Slides"}[n],15,dark?new int[]{0xffffa0aa,0xff9ec6ff,0xff87ebbd,0xffffbb93}[n]:new int[]{0xffbd343e,0xff2458aa,0xff087457,0xffb54a1c}[n],true).setGravity(Gravity.CENTER);
+   label(tile,new String[]{"Ler","DOCX","XLSX","PPTX"}[n],12,soft,false).setGravity(Gravity.CENTER);
    tile.setOnClickListener(v->{if(busy)return;if(n==0)top.getChildAt(0).performClick();else Viewer.pick(this,n);});
   }
   LinearLayout create=new LinearLayout(this);body.addView(create,-1,dp(60));
@@ -349,18 +370,12 @@ public class Main extends Activity {
   label(plan,plans.active?"Gerenciar assinatura":"R$ 5,00/mês  •  Sem anúncios e com exportação Office",13,Color.WHITE,false);
   plan.setOnClickListener(v->plans.show());
   plans.attach(body);}
-  label(body,"\nPDFs recentes",19,fg,true);
-  ArrayList<String> ids=new ArrayList<>();for(String k:db.getAll().keySet())if(k.startsWith("name:"))ids.add(k.substring(5));
-  ids.sort((a,b)->Long.compare(db.getLong(b+"time",0),db.getLong(a+"time",0)));
-  if(ids.isEmpty())label(body,"Seus últimos PDFs aparecerão aqui.",14,soft,false);
-  for(String a:ids.subList(0,Math.min(8,ids.size()))){
-   LinearLayout item=panel(body,9,card);
-   TextView doc=label(item,(db.getBoolean(a+"star",false)?"★  ":"")+db.getString("name:"+a,"PDF"),16,fg,true);doc.setSingleLine();doc.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-   label(item,db.getString(a+"folder","Geral")+"   •   Página "+(db.getInt(a+"pos",0)+1)+" / "+db.getInt(a+"total",1),13,soft,false);
-   item.setOnClickListener(v->{if(!busy)resumeDoc(a);});
-   item.setOnLongClickListener(v->{manage(a);return true;});
-   TextView more=label(item,"Opções   ⋯",14,dark?mint:0xff006b59,true);more.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);more.setMinHeight(dp(38));more.setOnClickListener(v->manage(a));
-  }
+  TextView age=label(body,"Alterar faixa etária",14,dark?mint:0xff006657,true);
+  age.setGravity(Gravity.CENTER);age.setMinHeight(dp(48));age.setOnClickListener(v->{
+   if(busy)return;
+   getSharedPreferences("audience",0).edit().clear().apply();
+   startActivity(new Intent(this,Entry.class));finish();
+  });
   TextView policy=label(body,"Política de privacidade",15,dark?mint:0xff006657,true);
   policy.setGravity(Gravity.CENTER);policy.setMinHeight(dp(48));
   policy.setOnClickListener(v->{try(java.io.InputStream in=getAssets().open("privacidade.txt");java.util.Scanner scan=new java.util.Scanner(in,"UTF-8").useDelimiter("\\A")){
@@ -374,9 +389,7 @@ public class Main extends Activity {
   File file=new File(getFilesDir(),a+".pdf");
   if(!file.isFile()){toast("O arquivo não está disponível na biblioteca.");return;}
   remember();stopVoice();speed=0;
-  work(()->{try{PdfRenderer next=new PdfRenderer(ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY));
-   activate(next,a,db.getString("name:"+a,"Documento.pdf"),null);
-  }catch(IOException ex){throw new RuntimeException(ex);}});
+  work(()->openCandidate(file,a,db.getString("name:"+a,"Documento.pdf"),null,false,null));
  }
  void alignMenu(){
   String[] names={"Centralizar conteúdo","Página inteira","Ajustar à largura","Centralizar novamente"};
@@ -411,7 +424,7 @@ public class Main extends Activity {
  }
  void sermon(){
   String[] choices={"Texto grande • leitura contínua","PDF original • preservar marcações","Tamanho da letra • "+db.getInt("sermonFont",28)+" sp","Contraste • "+(db.getBoolean("sermonNight",true)?"fundo preto":"fundo branco")};
-  menu("Pregação • tela cheia",choices,i->{
+  menu("Modo foco • tela cheia",choices,i->{
    if(i==2){menu("Tamanho do texto",new String[]{"22","26","28","32","36","40","46"},n->{db.edit().putInt("sermonFont",new int[]{22,26,28,32,36,40,46}[n]).apply();sermon();});return;}
    if(i==3){db.edit().putBoolean("sermonNight",!db.getBoolean("sermonNight",true)).apply();sermon();return;}
    speed=0;stopVoice();
@@ -419,7 +432,7 @@ public class Main extends Activity {
    if(count>120){toast("Documento longo. Abrindo o PDF completo em tela cheia.");originalSermon();return;}
    work(()->{
     ArrayList<String> parts=new ArrayList<>();int length=0;
-    try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(new File(getFilesDir(),id+".pdf"))){
+    try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=loadCurrentText()){
      com.tom_roush.pdfbox.text.PDFTextStripper strip=new com.tom_roush.pdfbox.text.PDFTextStripper();
      for(int j=1;j<=count;j++){
       strip.setStartPage(j);strip.setEndPage(j);String t=strip.getText(doc).trim();
@@ -432,7 +445,7 @@ public class Main extends Activity {
   });
  }
  void originalSermon(){
-  priorAlign=alignment;alignment=0;pulpit=true;db.edit().putBoolean("hint",true).apply();focus(true);refresh();immersive(getWindow());
+  priorAlign=alignment;alignment=2;pulpit=true;db.edit().putBoolean("hint",true).apply();focus(true);refresh();immersive(getWindow());
   toast("Tela acesa. Role para ler e use Voltar para sair.");
  }
  public boolean onKeyDown(int code,KeyEvent event){
@@ -480,7 +493,7 @@ public class Main extends Activity {
    return super.onKeyDown(code,e);
   }
   void settings(){
-   menu("Pregação",new String[]{"Aumentar letra","Diminuir letra","Alternar fundo claro / escuro","Ir ao início","Sair da pregação"},n->{
+   menu("Modo foco",new String[]{"Aumentar letra","Diminuir letra","Alternar fundo claro / escuro","Ir ao início","Sair do modo foco"},n->{
     if(n==4){dismiss();return;}
     if(n==3){words.setSelection(0);return;}
     saveSpot();int y=db.getInt(tag+"top",0);
@@ -494,13 +507,13 @@ public class Main extends Activity {
   header=bar();header.setPadding(dp(6),0,dp(6),0);
   TextView back=label(header,"‹",32,mint,true);back.setGravity(Gravity.CENTER);back.setLayoutParams(new LinearLayout.LayoutParams(dp(44),-1));back.setContentDescription("Início");back.setOnClickListener(v->{if(!busy)dashboard();});
   title=label(header,"Oolivo PDF",16,Color.WHITE,true);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);title.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
-  TextView preach=label(header,"Pregação",14,Color.WHITE,true);preach.setGravity(Gravity.CENTER);preach.setBackground(shape(16,0xff20566b));LinearLayout.LayoutParams pl=new LinearLayout.LayoutParams(dp(87),dp(36));pl.rightMargin=dp(6);preach.setLayoutParams(pl);preach.setOnClickListener(v->{if(!busy&&pdf!=null)sermon();});
-  TextView align=label(header,"Ajustar",13,navy,true);align.setGravity(Gravity.CENTER);align.setBackground(shape(16,mint));align.setLayoutParams(new LinearLayout.LayoutParams(dp(99),dp(36)));align.setOnClickListener(v->{if(!busy&&pdf!=null)alignMenu();});
+  TextView preach=label(header,"Foco",14,Color.WHITE,true);preach.setGravity(Gravity.CENTER);preach.setBackground(shape(16,0xff20566b));LinearLayout.LayoutParams pl=new LinearLayout.LayoutParams(dp(62),dp(44));pl.rightMargin=dp(6);preach.setLayoutParams(pl);preach.setContentDescription("Modo foco");preach.setOnClickListener(v->{if(!busy&&pdf!=null)sermon();});
+  TextView align=label(header,"Ajustar",13,navy,true);align.setGravity(Gravity.CENTER);align.setBackground(shape(16,mint));align.setLayoutParams(new LinearLayout.LayoutParams(dp(76),dp(44)));align.setOnClickListener(v->{if(!busy&&pdf!=null)alignMenu();});
  }
  void optionGroups(String unused,String[] names,java.util.function.IntConsumer action){
   String[] groups={"Biblioteca","Leitura e voz","Anotações","Estudo e IA","Backup e atualização","Ferramentas PDF"};
   int[][] ids={{0,1,2,22,11,12},{23,4,24,7,8,9,10,20,21},{13,14,15},{3,16,17,18},{5,6,19},{25}};
-  menu("Oolivo PDF   •   3.0",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
+  menu("Oolivo PDF   •   3.1",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
  }
  void options(){
   optionGroups("Oolivo PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões",db.getBoolean("awake",false)?"Permitir que a tela apague":"Manter a tela acesa ao ler","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz","Gerenciar PDF aberto","Miniaturas de páginas",db.getBoolean("hide",true)?"Manter controles ao rolar":"Ocultar controles ao rolar","Juntar, extrair, converter e exportar"},i->{
@@ -553,9 +566,9 @@ public class Main extends Activity {
  String incoming;
 
  void extract(int p,java.util.function.Consumer<String> cb){
-  File f=new File(getFilesDir(),id+".pdf");
+  File f=new File(getFilesDir(),id+".pdf");final String password=documentPassword;
   queue.execute(()->{
-   try(com.tom_roush.pdfbox.pdmodel.PDDocument d=com.tom_roush.pdfbox.pdmodel.PDDocument.load(f)){
+   try(com.tom_roush.pdfbox.pdmodel.PDDocument d=loadText(f,password)){
     com.tom_roush.pdfbox.text.PDFTextStripper strip=new com.tom_roush.pdfbox.text.PDFTextStripper();
     strip.setStartPage(p+1);strip.setEndPage(p+1);
     String text=strip.getText(d).trim().replaceAll("(?<!\\n)\\n(?!\\n)"," ");
@@ -567,7 +580,7 @@ public class Main extends Activity {
   String query=PdfSelection.fold(term.trim());if(query.isEmpty())return;
   work(()->{
    ArrayList<Integer> hits=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();boolean hadText=false;
-   try(com.tom_roush.pdfbox.pdmodel.PDDocument d=com.tom_roush.pdfbox.pdmodel.PDDocument.load(new File(getFilesDir(),id+".pdf"),com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly().setTempDir(getCacheDir()))){
+   try(com.tom_roush.pdfbox.pdmodel.PDDocument d=loadCurrentText()){
     com.tom_roush.pdfbox.text.PDFTextStripper stripper=new com.tom_roush.pdfbox.text.PDFTextStripper();
     for(int i=1;i<=count;i++){
      stripper.setStartPage(i);stripper.setEndPage(i);String t=stripper.getText(d).replaceAll("\\s+"," ").trim();hadText|=!t.isEmpty();
@@ -624,7 +637,7 @@ public class Main extends Activity {
   menu("IA • envia texto à Groq • pode haver custo",prompts,i->{
    if(i==5)ask("Conversa sobre o texto","Sua pergunta",q->send(t,q));
    else if(i==6)work(()->{
-    try(com.tom_roush.pdfbox.pdmodel.PDDocument d=com.tom_roush.pdfbox.pdmodel.PDDocument.load(new File(getFilesDir(),id+".pdf"))){
+    try(com.tom_roush.pdfbox.pdmodel.PDDocument d=loadCurrentText()){
      com.tom_roush.pdfbox.text.PDFTextStripper strip=new com.tom_roush.pdfbox.text.PDFTextStripper();
      StringBuilder b=new StringBuilder();for(int j=1;j<=count&&b.length()<30000;j++){strip.setStartPage(j);strip.setEndPage(j);b.append(strip.getText(d));}
      runOnUiThread(()->send(b.toString(),"Resuma"));
@@ -686,6 +699,18 @@ public class Main extends Activity {
   });index=target;pages.setSelection(target);
  }
  volatile PdfRenderer pdf;
+ // Password only for the currently open PDF, never stored in SharedPreferences.
+ volatile String documentPassword="";
+ File awaitingPassword;
+ AlertDialog passwordDialog;
+ com.tom_roush.pdfbox.pdmodel.PDDocument loadText(File original,String password) throws IOException {
+  com.tom_roush.pdfbox.pdmodel.PDDocument d=PdfAccess.load(original,password,getCacheDir());
+  if(!d.getCurrentAccessPermission().canExtractContent()){d.close();throw new IOException("Text extraction restricted");}
+  return d;
+ }
+ com.tom_roush.pdfbox.pdmodel.PDDocument loadCurrentText() throws IOException {
+  return loadText(new File(getFilesDir(),id+".pdf"),documentPassword);
+ }
 
  int index,mode;
  boolean focus,busy,dirty;
@@ -693,11 +718,11 @@ public class Main extends Activity {
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
  LinearLayout bar(){
   LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER);
-  l.setBackgroundColor(0xff102438);root.addView(l,-1,dp(46));return l;
+  l.setBackgroundColor(navy);root.addView(l,-1,dp(52));return l;
  }
  Button button(LinearLayout l,String s,Runnable action){
   Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(13);
-  b.setPadding(0,0,0,0);b.setTextColor(Color.WHITE);b.setBackgroundColor(0xff102438);
+  b.setPadding(dp(2),0,dp(2),0);b.setTextColor(Color.WHITE);b.setBackground(shape(12,navy));b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
   b.setOnClickListener(v->{if(!busy)action.run();});
   l.addView(b,new LinearLayout.LayoutParams(0,-1,1));return b;
  }
@@ -706,6 +731,7 @@ public class Main extends Activity {
   super.onCreate(state);adult=getIntent().getBooleanExtra("adult",false);
   db=getSharedPreferences("library",0);account=new Account(this);plans=new Plans(this);pdfTools=new PdfTools(this);tone=db.getInt("tone",0);
   com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+  PdfAccess.cleanup(getCacheDir());
   voice=new android.speech.tts.TextToSpeech(this,status->{if(status==0&&voice!=null)ready=voice.setLanguage(new Locale("pt","BR"))>=0;});
   timer.postDelayed(tick,1000);int due=0;for(String k:db.getAll().keySet())if(k.startsWith("review:"+today()))due++;if(due>0)toast("Revisões de hoje: "+due+" • Menu > Tempo e revisões");
   LinearLayout outer=root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xffeaf1f4);
@@ -715,7 +741,7 @@ public class Main extends Activity {
   button(top,"Tela cheia",()->{if(pdf!=null)focus(!focus);});
   button(top,"Editar",()->{if(pdf!=null){tools.setVisibility(tools.isShown()?8:0);select(0);}});
   button(top,"Salvar",()->{if(pdf!=null)menu("Exportar PDF",new String[]{"Cópia anotada (páginas em imagens)","Cópia original (texto e links preservados)"},i->{
-   if(i==0)new AlertDialog.Builder(this).setTitle("Exportar anotações").setMessage("A cópia inclui os desenhos e grifos, mas perde o texto selecionável, os links e os formulários. O PDF original será preservado.").setPositiveButton("Continuar",(d,w)->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Oolivo-anotado.pdf"),2)).setNegativeButton("Cancelar",null).show();else pdfTools.original();
+   if(i==0)new AlertDialog.Builder(this).setTitle("Exportar anotações").setMessage("A cópia inclui os desenhos e grifos, mas perde o texto selecionável, os links e os formulários. O PDF original será preservado. Uma cópia anotada não mantém a senha do original.").setPositiveButton("Continuar",(d,w)->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Oolivo-anotado.pdf"),2)).setNegativeButton("Cancelar",null).show();else pdfTools.original();
   });});
   button(top,"Menu",this::options);
   tools=bar();root.removeView(tools);
@@ -727,7 +753,7 @@ public class Main extends Activity {
   FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-1,dp(48),Gravity.BOTTOM);
   floating.setMargins(dp(8),0,dp(8),dp(8));tools.setElevation(dp(8));surface.addView(tools,floating);
   tools.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->pages.setPadding(0,0,0,tools.isShown()?dp(62):0));
-  progress=meter(root,0,dp(5),0xff10ae91);nav=bar();button(nav,"‹  Voltar",()->go(index-1));
+  progress=meter(root,0,dp(5),0xff10ae91);nav=bar();nav.setPadding(dp(4),dp(3),dp(4),dp(3));Button previousPage=button(nav,"‹",()->go(index-1));previousPage.setContentDescription("Página anterior");
   counter=button(nav,"Oolivo PDF",()->{
    if(pdf==null)return;
    EditText e=new EditText(this);e.setInputType(2);
@@ -735,13 +761,16 @@ public class Main extends Activity {
   });
   button(nav,"Páginas",this::thumbnails);
   zoomButton=button(nav,"100%",this::zoomMenu);zoomButton.setContentDescription("Ajustar zoom da página");
-  button(nav,"Avançar  ›",()->go(index+1));setContentView(outer);
+  Button nextPage=button(nav,"›",()->go(index+1));nextPage.setContentDescription("Próxima página");setContentView(outer);
   tools.setBackground(shape(19,navy));tools.setPadding(dp(5),dp(4),dp(5),dp(4));
   for(int i=0;i<top.getChildCount();i++){
    Button b=(Button)top.getChildAt(i);b.setBackground(shape(12,i==0?0xff087965:0xff1e3951));
-   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(39),1);l.setMargins(dp(2),0,dp(2),0);b.setLayoutParams(l);
+   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,dp(44),1);l.setMargins(dp(2),0,dp(2),0);b.setLayoutParams(l);
   }
-  counter.setBackground(shape(20,0xff20445b));counter.setTextColor(mint);
+  counter.setBackground(shape(12,0xff20445b));counter.setTextColor(mint);counter.setContentDescription("Ir para página");
+  for(Button arrow:new Button[]{previousPage,nextPage}){arrow.setTextSize(25);arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(44),-1));}
+  zoomButton.setBackground(shape(12,0xff20445b));zoomButton.setTextColor(mint);
+  getWindow().setStatusBarColor(navy);getWindow().setNavigationBarColor(navy);
   dashboard();
   pages.setOnScrollListener(new AbsListView.OnScrollListener(){
    boolean dragged;
@@ -799,38 +828,114 @@ public class Main extends Activity {
   try{task.run();}catch(Exception|OutOfMemoryError|LinkageError ex){runOnUiThread(()->toast("Falha ao processar PDF. Confira o arquivo, a senha e o espaço livre."));}
   finally{runOnUiThread(()->{busy=false;counter.setText(pdf==null?"Oolivo PDF":(index+1)+" / "+count);});}
  });}
- protected void onDestroy(){plans.close();timer.removeCallbacksAndMessages(null);stopVoice();if(voice!=null)voice.shutdown();super.onDestroy();queue.execute(()->{if(pdf!=null)pdf.close();});queue.shutdown();}
- void open(Uri u){if(busy||u==null||(!"content".equals(u.getScheme())&&!"file".equals(u.getScheme())))return;remember();stopVoice();speed=0;String backupData=incoming;incoming=null;work(()->{
-  try{
-   File f=File.createTempFile("pdf",".tmp",getFilesDir());
-   String title=u.getLastPathSegment();
-   if("content".equals(u.getScheme()))try(android.database.Cursor c=getContentResolver().query(u,new String[]{"_display_name"},null,null,null)){if(c!=null&&c.moveToFirst())title=c.getString(0);}catch(Exception ignored){}
-   final String name=title==null?"Documento.pdf":title;
-   java.security.MessageDigest hash;
-   try{hash=java.security.MessageDigest.getInstance("SHA-256");}catch(Exception ex){throw new IOException(ex);}
-   String uid;
-   PdfRenderer next;
+ protected void onDestroy(){
+  plans.close();timer.removeCallbacksAndMessages(null);stopVoice();if(voice!=null)voice.shutdown();
+  if(passwordDialog!=null)passwordDialog.dismiss();
+  if(awaitingPassword!=null)awaitingPassword.delete();
+  documentPassword="";super.onDestroy();
+  queue.execute(()->{if(pdf!=null)pdf.close();});queue.shutdown();
+ }
+ void open(Uri u){
+  if(busy||u==null||(!"content".equals(u.getScheme())&&!"file".equals(u.getScheme())))return;
+  remember();stopVoice();speed=0;String backupData=incoming;incoming=null;
+  work(()->{
+   File f=null;
    try{
+    f=File.createTempFile(PdfAccess.INPUT_PREFIX,".pdf",getCacheDir());
+    String title=u.getLastPathSegment();
+    if("content".equals(u.getScheme()))try(android.database.Cursor c=getContentResolver().query(u,new String[]{"_display_name"},null,null,null)){
+     if(c!=null&&c.moveToFirst())title=c.getString(0);
+    }catch(Exception ignored){}
+    String name=title==null?"Documento.pdf":title;
+    java.security.MessageDigest hash=java.security.MessageDigest.getInstance("SHA-256");
     try(InputStream in=getContentResolver().openInputStream(u);OutputStream out=new FileOutputStream(f)){
-     byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){hash.update(b,0,n);out.write(b,0,n);}
+     if(in==null)throw new IOException("Unavailable input");
+     byte[] b=new byte[65536];int n;
+     while((n=in.read(b))!=-1){hash.update(b,0,n);out.write(b,0,n);}
     }
-    uid=new java.math.BigInteger(1,hash.digest()).toString(16);File dest=new File(getFilesDir(),uid+".pdf");
-    next=new PdfRenderer(ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY));if(!dest.exists()&&!f.renameTo(dest)){next.close();throw new IOException();}
-   }finally{f.delete();}
-   activate(next,uid,name,backupData);
-  }catch(IOException e){throw new RuntimeException(e);}
- });}
- void activate(PdfRenderer next,String uid,String name,String backupData){
+    String uid=new java.math.BigInteger(1,hash.digest()).toString(16);
+    File candidate=f;f=null;
+    openCandidate(candidate,uid,name,backupData,true,null);
+   }catch(Exception ex){runOnUiThread(()->toast("Não foi possível importar o PDF. Confira o arquivo e o espaço livre."));}
+   finally{if(f!=null)f.delete();}
+  });
+ }
+ void openCandidate(File candidate,String uid,String name,String backupData,boolean staged,String password){
+  PdfRenderer next=null;boolean retry=false;
+  try{
+   next=PdfAccess.open(candidate,password,getCacheDir());
+   if(next.getPageCount()<1)throw new IOException("Empty PDF");
+   if(staged){
+    File dest=new File(getFilesDir(),uid+".pdf");
+    if(!dest.exists()&&!candidate.renameTo(dest)){
+     // cache and files normally share a volume, but copy safely if rename fails.
+     File copy=File.createTempFile("pdf-import-",".tmp",getFilesDir());
+     try{
+      try(InputStream in=new FileInputStream(candidate);OutputStream out=new FileOutputStream(copy)){
+       byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+      }
+      if(!copy.renameTo(dest))throw new IOException("Cannot retain original");
+     }finally{copy.delete();}
+    }
+   }
+   activate(next,uid,name,backupData,password==null?"":password);
+   next=null;
+  }catch(com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException locked){
+   retry=true;
+   runOnUiThread(()->{
+    if(isDestroyed()||isFinishing()){if(staged)candidate.delete();return;}
+    // work() clears busy after posting this callback.
+    root.post(()->passwordPrompt(candidate,uid,name,backupData,staged,password!=null));
+   });
+  }catch(Exception|OutOfMemoryError|LinkageError ex){
+   runOnUiThread(()->toast("Não foi possível abrir este PDF. Arquivo danificado, proteção incompatível ou espaço insuficiente."));
+  }finally{if(next!=null)next.close();if(staged&&!retry)candidate.delete();}
+ }
+ void passwordPrompt(File candidate,String uid,String name,String backupData,boolean staged,boolean incorrect){
+  if(isDestroyed()||isFinishing()){if(staged)candidate.delete();return;}
+  awaitingPassword=staged?candidate:null;
+  LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(24),dp(4),dp(24),dp(8));
+  TextView file=label(box,name,15,navy,true);file.setMaxLines(2);file.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+  label(box,incorrect?"Senha incorreta. Tente novamente.":"Este documento é protegido. Informe a senha para abrir.",14,0xff52687c,false);
+  EditText field=new EditText(this);field.setSingleLine(true);
+  field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  field.setHint("Senha do PDF");field.setSaveEnabled(false);field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+  box.addView(field,-1,dp(56));
+  CheckBox show=new CheckBox(this);show.setText("Mostrar senha");box.addView(show);
+  show.setOnCheckedChangeListener((v,checked)->{int pos=field.length();field.setTransformationMethod(checked?null:android.text.method.PasswordTransformationMethod.getInstance());field.setSelection(pos);});
+  label(box,"A senha é usada somente nesta sessão.",12,0xff52687c,false);
+  boolean[] submitted={false};
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("PDF protegido").setView(box)
+   .setPositiveButton("Desbloquear",null).setNegativeButton("Cancelar",null).create();
+  passwordDialog=dialog;
+  dialog.setOnDismissListener(d->{
+   field.setText("");passwordDialog=null;
+   if(awaitingPassword==candidate)awaitingPassword=null;
+   if(!submitted[0]&&staged)candidate.delete();
+  });
+  dialog.setOnShowListener(d->{
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+    if(busy)return;
+    if(field.length()==0){field.setError("Informe a senha");return;}
+    String entered=field.getText().toString();submitted[0]=true;
+    dialog.dismiss();work(()->openCandidate(candidate,uid,name,backupData,staged,entered));
+   });
+   field.requestFocus();
+  });
+  dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+  dialog.show();
+ }
+ void activate(PdfRenderer next,String uid,String name,String backupData,String password){
   final int pagesCount=next.getPageCount();if(pagesCount<1){next.close();throw new IllegalArgumentException("PDF vazio");}
   runOnUiThread(()->{
    if(isDestroyed()||isFinishing()){next.close();return;}
-   PdfRenderer previous=pdf;pdf=next;if(previous!=null)queue.execute(previous::close);
+   PdfRenderer previous=pdf;pdf=next;documentPassword=password;if(previous!=null)queue.execute(previous::close);
    count=pagesCount;id=uid;history="";index=Math.max(0,Math.min(count-1,db.getInt(id+"pos",0)));edited=-1;
    marks.clear();undo.clear();redo.clear();
    db.edit().putString("last",id).putString("name:"+id,db.getString("name:"+id,name)).putLong(id+"time",System.currentTimeMillis()).putInt(id+"total",count).apply();
    restore(backupData!=null?backupData:db.getString(id+"marks","[]"));if(backupData!=null)db.edit().putString(id+"marks",snapshot()).apply();
    dirty=false;cache.evictAll();home.setVisibility(8);Main.this.title.setText(db.getString("name:"+id,name));
-   pulpit=false;focus=false;alignment=db.getInt("align"+id,0);screen(false);progress.setProgress((index+1)*100/count);focus(false);awake();
+   pulpit=false;focus=false;alignment=db.getInt("align"+id,password.isEmpty()?0:2);screen(false);progress.setProgress((index+1)*100/count);focus(false);awake();
   });
  }
  void go(int i){if(i>=0&&i<count){index=i;pages.setSelectionFromTop(i,0);}}
@@ -961,4 +1066,5 @@ public class Main extends Activity {
   }
  }
 }
+
 

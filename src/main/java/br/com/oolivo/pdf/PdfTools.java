@@ -92,7 +92,7 @@ final class PdfTools {
                                 .setNegativeButton("Fechar", null).show();
                     });
                 } catch (Exception | OutOfMemoryError | LinkageError ex) {
-                    app.runOnUiThread(() -> app.toast("Não foi possível gerar o PDF. Confira os arquivos e o espaço livre; a saída pode estar vazia ou incompleta."));
+                    app.runOnUiThread(() -> app.toast("Não foi possível gerar o PDF. Confira os arquivos e o espaço livre. Para unir PDFs protegidos, use cópias autorizadas sem senha. A saída pode estar vazia ou incompleta."));
                 } finally {
                     if (temp != null) temp.delete();
                     app.runOnUiThread(() -> { if (!app.isFinishing() && !app.isDestroyed()) progress.dismiss(); });
@@ -210,20 +210,22 @@ final class PdfTools {
     private void extract() {
         File original = currentOriginal();
         if (original == null) return;
+        final String password=app.documentPassword;
         EditText field = new EditText(app);
         field.setSingleLine(true);
         field.setHint("Ex.: 1-3, 5, 8-10");
         field.setText(String.valueOf(app.index + 1));
         int total = app.count;
         AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Extrair páginas")
-                .setMessage("Documento com " + total + " páginas. A nova cópia preserva o conteúdo original, sem as marcações locais do Oolivo.")
+                .setMessage("Documento com " + total + " páginas. A nova cópia preserva o conteúdo das páginas, sem as marcações locais do Oolivo. Se o original for protegido, a nova cópia não manterá a senha.")
                 .setView(field).setPositiveButton("Continuar", null).setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 List<Integer> pages = PdfSelection.pages(field.getText().toString(), total);
                 dialog.dismiss();
                 output("Paginas-Oolivo.pdf", out -> {
-                    try (PDDocument src = PDDocument.load(original, memory()); PDDocument dst = new PDDocument(memory())) {
+                    try (PDDocument src = PdfAccess.load(original, password, app.getCacheDir()); PDDocument dst = new PDDocument(memory())) {
+                        if (!src.getCurrentAccessPermission().canExtractContent()) throw new IOException("Extração não permitida pelo documento");
                         for (int n : pages) {
                             PDPage originalPage = src.getPage(n);
                             PDPage page = dst.importPage(originalPage);
@@ -323,3 +325,4 @@ final class PdfTools {
         } finally { doc.close(); }
     }
 }
+

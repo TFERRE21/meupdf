@@ -1,16 +1,16 @@
 Política de Privacidade do Oolivo PDF
-Oolivo Tecnologia • Versão 2.7 • 19 de dezembro de 2026
+Oolivo Tecnologia • Versão 3.1 • 22 de dezembro de 2026
 
 Contato para privacidade, suporte e pedidos de exclusão
 tjesusferreira19@gmail.com
 
 Leitura e arquivos
 
-Você pode ler e anotar documentos sem criar uma conta. O aplicativo usa os arquivos selecionados por você e armazena localmente cópias de PDFs, marcações, preferências, histórico, progresso e rascunhos. A biblioteca é compartilhada pelas pessoas que usam o mesmo perfil no aparelho. Sair da conta não apaga esses documentos. Não há sincronização automática dos documentos com a conta Oolivo. Quando você exporta, imprime, faz backup ou abre arquivos em outro aplicativo, a cópia fica sujeita ao serviço e ao destino escolhidos. A leitura em voz alta usa o mecanismo de voz configurado no Android, que pode processar texto pela rede se você selecionar uma voz online na sessão adulta.
+Você pode ler e anotar documentos sem criar uma conta. PDFs protegidos permanecem protegidos na biblioteca. A senha de abertura é usada em memória, sem ser enviada ou armazenada nas preferências. Para compatibilidade, o leitor pode criar uma cópia temporária privada, descartada após a abertura; exportações anotadas podem não manter a proteção. O aplicativo usa os arquivos selecionados por você e armazena localmente cópias de PDFs, marcações, preferências, histórico, progresso e rascunhos. A biblioteca é compartilhada pelas pessoas que usam o mesmo perfil no aparelho. Sair da conta não apaga esses documentos. Não há sincronização automática dos documentos com a conta Oolivo. Quando você exporta, imprime, faz backup ou abre arquivos em outro aplicativo, a cópia fica sujeita ao serviço e ao destino escolhidos. A leitura em voz alta usa o mecanismo de voz configurado no Android, que pode processar texto pela rede se você selecionar uma voz online na sessão adulta.
 
 Faixa etária e crianças
 
-O público inclui leitores a partir de 9 anos. A tela inicial usa a faixa etária apenas para definir o modo de uso local. Não enviamos essa escolha ao servidor. Para menores de 18 anos e quem não informa a idade, o aplicativo desativa o cadastro, as compras, as solicitações de anúncios e o envio de texto para inteligência artificial. A leitura por voz nesse modo exige uma voz identificada como offline pelo Android. Responsáveis podem pedir esclarecimentos ou exclusão de cadastro pelo contato acima.
+O público inclui leitores a partir de 9 anos. A tela inicial usa a faixa etária apenas para definir o modo de uso local. O modo escolhido é lembrado localmente para evitar repetir a pergunta. Não enviamos essa escolha ao servidor; use Alterar faixa etária na biblioteca quando outro leitor utilizar o aparelho. Para menores de 18 anos e quem não informa a idade, o aplicativo desativa o cadastro, as compras, as solicitações de anúncios e o envio de texto para inteligência artificial. A leitura por voz nesse modo exige uma voz identificada como offline pelo Android. Responsáveis podem pedir esclarecimentos ou exclusão de cadastro pelo contato acima.
 
 Dados opcionais na sessão adulta
 
@@ -26,3 +26,4 @@ O cadastro permanece até ser excluído. Em Minha conta, escolha Excluir conta e
 Para remover um PDF salvo, use as opções do documento. Limpar os dados do aplicativo no Android remove os dados locais, inclusive rascunhos. Arquivos originais, exportações e backups salvos fora do app devem ser apagados separadamente.
 
 As conexões com nossos serviços usam HTTPS. Os provedores podem processar dados fora do Brasil. Para solicitar acesso, correção, exclusão ou esclarecimentos, use o contato acima. Nunca envie sua senha ou chave de API.
+

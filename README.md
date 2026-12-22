@@ -18,3 +18,4 @@ Atualizar consulta version.json no GitHub, sem enviar o PDF. A instalação exig
 O APK do Actions é de teste com assinatura temporária. Para distribuir, assine aligned.apk localmente com a chave permanente de Meu PDF 1.1. Nunca envie a chave ou a senha ao repositório. Verifique o certificado SHA-256 2858eb5f6867da45f8eaa08ef443ea42f568366a39ffe5cbf930e500edb638cc com apksigner. A versão 1.0 precisa ser removida uma única vez após salvar seus documentos.
 
 Para atualizações, aumente versionCode e versionName no manifesto, compile e assine com a mesma chave, publique o APK assinado em Releases e só então atualize code, version e url em version.json com o link direto do APK da release. A versão 1.1 foi entregue em caráter privado.
+
