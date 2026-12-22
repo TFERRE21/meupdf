@@ -64,12 +64,6 @@ public class WorkspaceUiTest {
         ins.waitForIdleSync();android.os.SystemClock.sleep(400);
         Bitmap bitmap=ins.getUiAutomation().takeScreenshot();assertNotNull(bitmap);
         try(FileOutputStream out=new FileOutputStream(new File(context.getFilesDir(),name))){bitmap.compress(Bitmap.CompressFormat.PNG,100,out);}finally{bitmap.recycle();}
-        // The connected-test task uninstalls the APK after running tests. Copy
-        // screenshots into shell-owned scratch while the test app still exists.
-        String cmd="run-as br.com.oolivo.pdf cat files/"+name+" > /data/local/tmp/"+name;
-        try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.getUiAutomation().executeShellCommand("sh -c '"+cmd+"'"))){
-            byte[] b=new byte[1024];while(in.read(b)!=-1){}
-        }
     }
     @Test public void workspaceNavigationReaderAndPassword()throws Exception{
         File first=fixture("Material de estudos.pdf",false),locked=fixture("Fatura protegida.pdf",true);
