@@ -38,13 +38,14 @@ final class PdfTools {
     void show() {
         app.menu("Ferramentas PDF • offline",
                 new String[]{"Juntar PDFs", "Extrair páginas", "Imagens para PDF", "Exportar PDF original"},
-                i -> {
+                this::choose);
+    }
+    void choose(int i) {
                     if (i == 0) app.menu("Origem dos PDFs", new String[]{"Arquivos do aparelho", "Biblioteca Oolivo"},
                             n -> { if (n == 0) pick(false); else mergeLibrary(); });
                     if (i == 1) extract();
                     if (i == 2) pick(true);
                     if (i == 3) original();
-                });
     }
 
     private void pick(boolean images) {
@@ -325,4 +326,5 @@ final class PdfTools {
         } finally { doc.close(); }
     }
 }
+
 

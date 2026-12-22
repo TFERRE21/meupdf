@@ -88,14 +88,15 @@ final class Plans {
  void attach(LinearLayout body){
   slot=new LinearLayout(a);slot.setGravity(android.view.Gravity.CENTER);slot.setOrientation(1);body.addView(slot,-1,-2);
   if(ad!=null&&!active){slot.setPadding(0,a.dp(26),0,a.dp(24));if(ad.getParent()!=null)((ViewGroup)ad.getParent()).removeView(ad);slot.addView(ad);}
-  TextView opt=a.label(body,"Privacidade dos anúncios",13,0xff71899c,false);
-  opt.setGravity(17);opt.setMinHeight(a.dp(48));
-  opt.setOnClickListener(v->{if(privacy.getPrivacyOptionsRequirementStatus()==ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED)
-    UserMessagingPlatform.showPrivacyOptionsForm(a,e->{removeAd();eligible=false;});
-    else a.toast("Sem opções adicionais de consentimento disponíveis.");});
   slot.post(this::maybeAd);
  }
- boolean visible(){return !a.isDestroyed()&&!a.isFinishing()&&a.foreground&&a.home!=null&&a.home.isShown()&&!a.busy&&!active;}
+ void privacyOptions(){
+  if(privacy==null)return;
+  if(privacy.getPrivacyOptionsRequirementStatus()==ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED)
+    UserMessagingPlatform.showPrivacyOptionsForm(a,e->{removeAd();eligible=false;});
+  else a.toast("Sem opções adicionais de consentimento disponíveis.");
+ }
+ boolean visible(){return !a.isDestroyed()&&!a.isFinishing()&&a.foreground&&a.home!=null&&a.home.isShown()&&a.homeTab==0&&!a.busy&&!active;}
  void maybeAd(){
   if(!checked||requested||slot==null||!visible())return;
   requested=true;
@@ -128,3 +129,4 @@ final class Plans {
  void removeAd(){if(ad!=null){AdView old=ad;ad=null;if(old.getParent()!=null)((ViewGroup)old.getParent()).removeView(old);old.destroy();if(slot!=null)slot.setPadding(0,0,0,0);}}
  void close(){removeAd();if(client!=null)client.endConnection();}
 }
+

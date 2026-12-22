@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.oolivo.pdf'
         minSdk 26
         targetSdk 36
-        versionCode 13
-        versionName '3.1'
+        versionCode 14
+        versionName '3.2'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     sourceSets.main.res.srcDirs = ['res']
@@ -21,4 +21,5 @@ dependencies {
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0' }
+
 
