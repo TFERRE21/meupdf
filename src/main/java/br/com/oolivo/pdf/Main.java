@@ -451,14 +451,14 @@ public class Main extends Activity {
    if(i==0)new AlertDialog.Builder(this).setTitle("Exportar anotações").setMessage("A cópia inclui os desenhos e grifos, mas perde o texto selecionável, os links e os formulários. O PDF original será preservado. Uma cópia anotada não mantém a senha do original.").setPositiveButton("Continuar",(d,w)->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Oolivo-anotado.pdf"),2)).setNegativeButton("Cancelar",null).show();else pdfTools.original();
  });}
  void readerOptions(){
-  menu("Opções do leitor",new String[]{"Abrir outro PDF","Exportar PDF","Pesquisar no PDF","Miniaturas de páginas","Marcadores","Tela cheia",tools.isShown()?"Ocultar ferramentas":"Mostrar ferramentas","Mais configurações"},n->{
-   if(n==0)pickPdf();else if(n==1)exportPdf();else if(n==2)ask("Buscar","Palavra ou expressão",this::search);else if(n==3)thumbnails();else if(n==4)pins(false);else if(n==5)focus(true);else if(n==6){tools.setVisibility(tools.isShown()?8:0);select(0);}else options();
+  menu("Opções do leitor",new String[]{"Abrir outro PDF","Exportar PDF","Pesquisar no PDF","Miniaturas de páginas","Marcadores","Tela cheia",tools.isShown()?"Ocultar ferramentas":"Mostrar ferramentas","Mais configurações","Copiar texto da página"},n->{
+   if(n==0)pickPdf();else if(n==1)exportPdf();else if(n==2)ask("Buscar","Palavra ou expressão",this::search);else if(n==3)thumbnails();else if(n==4)pins(false);else if(n==5)focus(true);else if(n==6){tools.setVisibility(tools.isShown()?8:0);select(0);}else if(n==7)options();else if(n==8)copyPage(index);
   });
  }
  void optionGroups(String unused,String[] names,java.util.function.IntConsumer action){
   String[] groups={"Biblioteca","Leitura e voz","Anotações","Estudo e IA","Backup e atualização","Ferramentas PDF"};
   int[][] ids={{0,1,2,22,11,12},{23,4,24,7,8,9,10,20,21},{13,14,15},{3,16,17,18},{5,6,19},{25}};
-  menu("Oolivo PDF   •   3.2",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
+  menu("Oolivo PDF   •   3.3",groups,i->{String[] choices=new String[ids[i].length];for(int j=0;j<choices.length;j++)choices[j]=names[ids[i][j]];menu(groups[i],choices,n->action.accept(ids[i][n]));});
  }
  void options(){
   optionGroups("Oolivo PDF",new String[]{"Biblioteca e histórico","Favoritos","Filtrar por pasta","Tempo e revisões",db.getBoolean("awake",false)?"Permitir que a tela apague":"Manter a tela acesa ao ler","Verificar atualização","Restaurar backup","Tema • claro, sépia ou escuro","Texto adaptado e voz","Pesquisar no PDF","Rolagem automática","Favoritar / remover","Definir pasta ou matéria","Marcar / desmarcar página","Marcadores","Grifos e comentários","Estudar com IA",running?"Pausar cronômetro":"Retomar cronômetro","Agendar revisões • 1, 7, 15 e 30 dias","Backup deste PDF e anotações","Ouvir a partir daqui","Parar voz","Gerenciar PDF aberto","Miniaturas de páginas",db.getBoolean("hide",false)?"Manter controles ao rolar":"Ocultar controles ao rolar","Juntar, extrair, converter e exportar"},i->{
@@ -521,6 +521,65 @@ public class Main extends Activity {
  }
  String incoming;
 
+ // Copy without modifying the PDF, preserving its line breaks and permissions.
+ void copyPage(int p){
+  if(pdf==null||busy||home.isShown()||p<0||p>=count)return;
+  final String sourceId=id,password=documentPassword;
+  final File original=new File(getFilesDir(),sourceId+".pdf");
+  work(()->{
+   try{
+    String text=PdfCopy.page(original,password,getCacheDir(),p);
+    runOnUiThread(()->{
+     if(isDestroyed()||isFinishing()||!sourceId.equals(id)||home.isShown())return;
+     if(text.isEmpty())toast("Esta página não possui texto selecionável. PDFs digitalizados precisam de OCR.");
+     else showCopyDialog(p,text);
+    });
+   }catch(PdfCopy.Restricted restricted){
+    runOnUiThread(()->{if(!isDestroyed())toast("O proprietário deste PDF não permite copiar o texto.");});
+   }catch(Exception|LinkageError|OutOfMemoryError ex){
+    runOnUiThread(()->{if(!isDestroyed())toast("Não foi possível extrair o texto desta página.");});
+   }
+  });
+ }
+ boolean copyText(CharSequence text){
+  if(text==null||text.length()==0){toast("Selecione o texto que deseja copiar.");return false;}
+  // Binder has a finite transaction budget; copy large documents in smaller excerpts.
+  if(text.length()>200000){toast("O trecho é muito grande. Selecione uma parte menor.");return false;}
+  try{PdfCopy.put(this,text);toast("Texto copiado");return true;}
+  catch(RuntimeException ex){toast("Não foi possível copiar. Selecione um trecho menor.");return false;}
+ }
+ void showCopyDialog(int p,String text){
+  if(copyDialog!=null&&copyDialog.isShowing())copyDialog.dismiss();
+  LinearLayout box=OolivoUi.vertical(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));
+  TextView hint=OolivoUi.text(this,"Toque e segure o texto para selecionar um trecho ou copie a página completa.",14,readerFg(),false);
+  box.addView(hint,-1,-2);
+  TextView content=new TextView(this){
+   @Override public boolean onTextContextMenuItem(int action){
+    if(action==android.R.id.copy){
+     int a=getSelectionStart(),b=getSelectionEnd();
+     if(a>=0&&b>=0&&a!=b){copyText(getText().subSequence(Math.min(a,b),Math.max(a,b)));return true;}
+    }
+    return super.onTextContextMenuItem(action);
+   }
+  };
+  content.setTextIsSelectable(true);content.setText(text,TextView.BufferType.SPANNABLE);
+  content.setContentDescription("Texto da página");content.setTextColor(readerFg());content.setTextSize(16);
+  content.setLineSpacing(dp(2),1.12f);content.setPadding(dp(12),dp(10),dp(12),dp(10));
+  OolivoUi.surface(content,readerCard(),readerLine(),12,false);
+  ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.addView(content,-1,-2);
+  LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,Math.min(dp(420),Math.max(dp(120),getResources().getDisplayMetrics().heightPixels*45/100)));sp.topMargin=dp(10);box.addView(sc,sp);
+  LinearLayout row=OolivoUi.horizontal(this);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(48));rp.topMargin=dp(12);box.addView(row,rp);
+  LinearLayout selected=OolivoUi.iconButton(this,"copy","Copiar seleção",readerFg(),readerCard(),readerLine(),false,()->{
+   int a=content.getSelectionStart(),b=content.getSelectionEnd();
+   if(a<0||b<0||a==b){toast("Toque e segure para selecionar um trecho.");return;}
+   copyText(content.getText().subSequence(Math.min(a,b),Math.max(a,b)));
+  });
+  LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-1,1);bp.rightMargin=dp(4);row.addView(selected,bp);
+  row.addView(OolivoUi.iconButton(this,"copy","Copiar página",Color.WHITE,OolivoUi.GREEN,0,false,()->copyText(text)),new LinearLayout.LayoutParams(0,-1,1));
+  box.setBackgroundColor(readerBg());
+  final AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Copiar texto • Página "+(p+1)).setView(box).setNegativeButton("Fechar",null).create();
+  copyDialog=dialog;dialog.setOnDismissListener(v->{if(copyDialog==dialog)copyDialog=null;});dialog.show();
+ }
  void extract(int p,java.util.function.Consumer<String> cb){
   File f=new File(getFilesDir(),id+".pdf");final String password=documentPassword;
   queue.execute(()->{
@@ -658,7 +717,7 @@ public class Main extends Activity {
  // Password only for the currently open PDF, never stored in SharedPreferences.
  volatile String documentPassword="";
  File awaitingPassword;
- AlertDialog passwordDialog;
+ AlertDialog passwordDialog,copyDialog;
  com.tom_roush.pdfbox.pdmodel.PDDocument loadText(File original,String password) throws IOException {
   com.tom_roush.pdfbox.pdmodel.PDDocument d=PdfAccess.load(original,password,getCacheDir());
   if(!d.getCurrentAccessPermission().canExtractContent()){d.close();throw new IOException("Text extraction restricted");}
@@ -705,8 +764,8 @@ public class Main extends Activity {
   pages=new ListView(this);pages.setDivider(null);pages.setSelector(android.R.color.transparent);pages.setPadding(0,0,0,0);root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
   tools=OolivoUi.horizontal(this);tools.setPadding(dp(4),dp(3),dp(4),dp(3));OolivoUi.surface(tools,Color.WHITE,OolivoUi.LINE,16,false);tools.setElevation(dp(3));
   LinearLayout.LayoutParams toolLp=new LinearLayout.LayoutParams(-1,dp(68));toolLp.setMargins(dp(10),dp(5),dp(10),dp(5));root.addView(tools,toolLp);
-  String[] names={"Mover","Grifar","Caneta","Texto","Mais"},icons={"hand","highlight","pen","text","moreh"};
-  for(int i=0;i<5;i++){int n=i;LinearLayout b=OolivoUi.iconButton(this,icons[i],names[i],navy,Color.WHITE,0,true,()->{if(!busy){if(n==4)pens();else select(n);}});tools.addView(b,new LinearLayout.LayoutParams(0,-1,1));}
+  String[] names={"Mover","Grifar","Caneta","Texto","Copiar","Mais"},icons={"hand","highlight","pen","text","copy","moreh"};
+  for(int i=0;i<names.length;i++){int n=i;LinearLayout b=OolivoUi.iconButton(this,icons[i],names[i],navy,Color.WHITE,0,true,()->{if(!busy){if(n==5)pens();else if(n==4)copyPage(index);else select(n);}});tools.addView(b,new LinearLayout.LayoutParams(0,-1,1));}
   progress=meter(root,0,3,0xff10ae91);
   nav=OolivoUi.horizontal(this);nav.setPadding(dp(16),dp(5),dp(16),dp(6));root.addView(nav,-1,dp(58));
   nav.addView(OolivoUi.iconOnly(this,"prev","Página anterior",navy,()->{if(!busy)go(index-1);}),dp(49),-1);
@@ -749,7 +808,7 @@ public class Main extends Activity {
   });
  }
  void select(int n){mode=n;if(n>=4)toast(new String[]{"Borracha","Seta","Círculo","Retângulo","Assinatura","Grifo alinhado"}[n-4]);
-  for(int i=0;i<5;i++){boolean chosen=i==(n>=4?4:n);LinearLayout b=(LinearLayout)tools.getChildAt(i);b.setSelected(chosen);OolivoUi.recolor(b,chosen?(tone==2?mint:OolivoUi.TEAL):readerFg(),chosen?(tone==2?0xff294c4a:0xffddf3ec):readerCard(),0);}
+  for(int i=0;i<tools.getChildCount();i++){boolean chosen=i==(n>=4?5:n);LinearLayout b=(LinearLayout)tools.getChildAt(i);b.setSelected(chosen);OolivoUi.recolor(b,chosen?(tone==2?mint:OolivoUi.TEAL):readerFg(),chosen?(tone==2?0xff294c4a:0xffddf3ec):readerCard(),0);}
  }
  void screen(boolean on){
   Window win=getWindow();
@@ -778,6 +837,7 @@ public class Main extends Activity {
  protected void onDestroy(){
   plans.close();timer.removeCallbacksAndMessages(null);stopVoice();if(voice!=null)voice.shutdown();
   if(passwordDialog!=null)passwordDialog.dismiss();
+  if(copyDialog!=null)copyDialog.dismiss();
   if(awaitingPassword!=null)awaitingPassword.delete();
   documentPassword="";super.onDestroy();
   queue.execute(()->{if(pdf!=null)pdf.close();});queue.shutdown();
@@ -947,9 +1007,19 @@ public class Main extends Activity {
    int height=doc==null?Math.max(dp(180),pages.getHeight()):page==null?(int)(width*1.414f):Math.round((width-dp(focus?0:10))*bounds.height()/bounds.width())+dp(6);
    if(doc!=null&&alignment==1)height=Math.max(dp(80),pages.getMeasuredHeight()-pages.getPaddingBottom());setMeasuredDimension(width,Math.max(dp(48),height));
   }
-  float zoom=1,s=1,tx,ty,dx,dy,lx,ly;boolean pinch;
+  float zoom=1,s=1,tx,ty,dx,dy,lx,ly;boolean pinch,copyLongPressed;
+  int pressedPage=-1;PdfRenderer pressedDoc;GestureDetector copyGesture;
   RectF bounds=new RectF();Mark active;ScaleGestureDetector detector;
-  Sheet(){super(Main.this);detector=new ScaleGestureDetector(Main.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+  Sheet(){super(Main.this);
+   copyGesture=new GestureDetector(Main.this,new GestureDetector.SimpleOnGestureListener(){
+    @Override public boolean onDown(MotionEvent e){return true;}
+    @Override public void onLongPress(MotionEvent e){
+     if(mode==0&&!pulpit&&!pinch&&!busy&&page!=null&&isShown()&&doc==pdf&&number==pressedPage&&doc==pressedDoc&&!home.isShown()){
+      copyLongPressed=true;getParent().requestDisallowInterceptTouchEvent(true);copyPage(number);
+     }
+    }
+   });
+   detector=new ScaleGestureDetector(Main.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
    public boolean onScale(ScaleGestureDetector d){
     float old=zoom;zoom=Math.max(1,Math.min(6,zoom*d.getScaleFactor()));
     dx=(dx+getWidth()/2f-d.getFocusX())*zoom/old-getWidth()/2f+d.getFocusX();
@@ -984,6 +1054,9 @@ public class Main extends Activity {
    if(busy)return true;
    int action=e.getActionMasked();
    if(page==null){if(doc!=null)return true;if(action==1)pickPdf();return true;}
+   if(action==MotionEvent.ACTION_DOWN){copyLongPressed=false;pinch=false;pressedPage=number;pressedDoc=doc;}
+   if(mode==0&&!pulpit)copyGesture.onTouchEvent(e);
+   if(copyLongPressed)return true;
    if(mode!=0||zoom>1.001f||e.getPointerCount()>1)getParent().requestDisallowInterceptTouchEvent(true);
    detector.onTouchEvent(e);
    float x=e.getX(),y=e.getY(),a=(x-tx)/s,b=(y-ty)/s;

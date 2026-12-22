@@ -115,6 +115,7 @@ final class OolivoUi {
                     pen.setColor(0xffe9bd13);pen.setStyle(Paint.Style.FILL);rect(c,3,19,21,22,1);pen.setColor(tint);pen.setStyle(Paint.Style.STROKE);
                     poly(c,4,15,16,3,21,8,9,20,4,20);line(c,4,15,9,20);break;
                 case "pen":poly(c,3,17,16,4,20,4,21,7,8,20,3,21);line(c,14,6,19,11);break;
+                case "copy":rect(c,8,8,22,22,2);line(c,5,16,2,16,2,2,16,2,16,5);break;
                 case "text":line(c,4,5,20,5);line(c,12,5,12,21);line(c,8,21,16,21);break;
                 case "lock":rect(c,5,10,19,22,2);c.drawArc(7,2,17,14,180,180,false,pen);line(c,7,8,7,10);line(c,17,8,17,10);dot(c,12,15,1.5f);break;
                 case "star":poly(c,12,2,15,9,22,9,17,14,19,22,12,17,5,22,7,14,2,9,9,9);break;

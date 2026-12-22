@@ -218,6 +218,6 @@ final class WorkspaceHome {
         item(body,"shield","Alterar faixa etária","Preferência salva neste aparelho",a::changeAge);
         item(body,"shield","Política de privacidade",null,a::showPolicy);
         item(body,"download","Verificar atualização",null,a::checkUpdate);
-        TextView version=text(a,"Oolivo PDF 3.2",13,muted,false);version.setGravity(Gravity.CENTER);body.addView(version,-1,dp(a,48));
+        TextView version=text(a,"Oolivo PDF 3.3",13,muted,false);version.setGravity(Gravity.CENTER);body.addView(version,-1,dp(a,48));
     }
 }

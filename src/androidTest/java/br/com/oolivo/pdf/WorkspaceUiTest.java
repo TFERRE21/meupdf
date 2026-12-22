@@ -8,6 +8,11 @@ import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.TextView;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.text.Selection;
+import android.text.Spannable;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -81,11 +86,35 @@ public class WorkspaceUiTest {
             });
             await(scenario,a->a.visibleSheet()!=null&&a.visibleSheet().page!=null);
             screenshot("ui-reader.png");
+            scenario.onActivity(a->{assertTrue(control(a.tools,"Copiar").performClick());});
+            await(scenario,a->!a.busy&&a.copyDialog!=null&&a.copyDialog.isShowing()&&a.copyDialog.getWindow().getDecorView().hasWindowFocus());
+            scenario.onActivity(a->{
+                View dialog=a.copyDialog.getWindow().getDecorView();
+                TextView text=(TextView)control(dialog,"Texto da página");
+                assertNotNull(text);assertTrue(text.getText().toString().contains("Oolivo PDF - Documento"));
+                Selection.setSelection((Spannable)text.getText(),0,6);
+                assertTrue(control(dialog,"Copiar seleção").performClick());
+                ClipboardManager clipboard=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipData selected=clipboard.getPrimaryClip();assertNotNull(selected);
+                assertEquals("Oolivo",selected.getItemAt(0).getText().toString());
+                assertTrue(selected.getDescription().getExtras().getBoolean("android.content.extra.IS_SENSITIVE"));
+                assertTrue(control(dialog,"Copiar página").performClick());
+                ClipData all=clipboard.getPrimaryClip();assertNotNull(all);
+                assertTrue(all.getItemAt(0).getText().toString().contains("Exemplo de leitura"));
+                a.copyDialog.dismiss();
+            });
+
             scenario.onActivity(a->{a.dashboard();a.open(Uri.fromFile(locked));});
             await(scenario,a->!a.busy&&a.passwordDialog!=null&&a.passwordDialog.isShowing());
             scenario.onActivity(a->{EditText field=(EditText)find(a.passwordDialog.getWindow().getDecorView(),v->v instanceof EditText);assertNotNull(field);field.setText("123456");a.passwordDialog.getButton(-1).performClick();});
             await(scenario,a->!a.busy&&a.db.getBoolean(a.id+"protected",false)&&!a.home.isShown());
-            scenario.onActivity(a->{assertEquals("123456",a.documentPassword);a.dashboard();assertNotNull(control(a.home,"PDF protegido por senha"));});
+            scenario.onActivity(a->{assertEquals("123456",a.documentPassword);a.copyPage(a.index);});
+            await(scenario,a->!a.busy&&a.copyDialog!=null&&a.copyDialog.isShowing());
+            scenario.onActivity(a->{
+                TextView text=(TextView)control(a.copyDialog.getWindow().getDecorView(),"Texto da página");
+                assertNotNull(text);assertTrue(text.getText().toString().contains("Oolivo PDF"));
+                a.copyDialog.dismiss();a.dashboard();assertNotNull(control(a.home,"PDF protegido por senha"));
+            });
             screenshot("ui-home.png");
             scenario.onActivity(a->{
                 control(a.home,"Arquivos").performClick();assertEquals(1,a.homeTab);
