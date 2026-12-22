@@ -66,7 +66,7 @@ final class WorkspaceHome {
     void heading(LinearLayout parent,String title){
         TextView h=text(a,title,20,fg,true);parent.addView(h,-1,-2);
         h.setPadding(0,dp(a,6),0,dp(a,9));
-        h.setAccessibilityHeading(true);
+        if(android.os.Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);
     }
     void info(LinearLayout parent,String t){
         TextView v=text(a,t,14,muted,false);v.setPadding(dp(a,5),dp(a,6),dp(a,5),dp(a,9));parent.addView(v,-1,-2);

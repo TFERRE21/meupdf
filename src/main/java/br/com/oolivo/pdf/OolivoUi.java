@@ -35,8 +35,8 @@ final class OolivoUi {
     }
     static LinearLayout iconButton(Context c,String icon,String title,int fg,int fill,int stroke,boolean stack,Runnable op){
         LinearLayout l=stack?vertical(c):horizontal(c);l.setGravity(Gravity.CENTER);
-        l.setPadding(dp(c,6),dp(c,4),dp(c,6),dp(c,4));
-        Glyph g=new Glyph(c,icon,fg);l.addView(g,dp(c,stack?23:22),dp(c,stack?23:22));
+        l.setPadding(dp(c,stack?3:4),dp(c,4),dp(c,stack?3:4),dp(c,4));
+        Glyph g=new Glyph(c,icon,fg);l.addView(g,dp(c,stack?23:20),dp(c,stack?23:20));
         TextView t=text(c,title,stack?11:13,fg,true);t.setGravity(Gravity.CENTER);t.setMaxLines(2);
         t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams lp=stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(-2,-2);

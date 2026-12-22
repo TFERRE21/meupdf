@@ -315,7 +315,7 @@ public class Main extends Activity {
  void completePendingTool(){if(pendingTool<0)return;int tool=pendingTool;pendingTool=-1;pendingToolReady=false;if(pdf!=null&&!home.isShown())pdfTools.choose(tool);}
  void otherFormats(){menu("Word, Excel e apresentações",new String[]{"Abrir Word (.docx)","Abrir Excel (.xlsx)","Abrir Slides (.pptx)","Criar documento","Criar planilha"},n->{if(n<3)Viewer.pick(this,n+1);else edit(n==4,null);});}
  void changeAge(){if(busy)return;getSharedPreferences("audience",0).edit().clear().apply();startActivity(new Intent(this,Entry.class));finish();}
- void showPolicy(){try(java.io.InputStream in=getAssets().open("privacidade.txt");java.util.Scanner scan=new java.util.Scanner(in,"UTF-8").useDelimiter("\A")){
+ void showPolicy(){try(java.io.InputStream in=getAssets().open("privacidade.txt");java.util.Scanner scan=new java.util.Scanner(in,"UTF-8").useDelimiter("\\A")){
   new AlertDialog.Builder(this).setTitle("Privacidade").setMessage(scan.next()).setPositiveButton("Fechar",null).show();
  }catch(Exception e){toast("Contato: tjesusferreira19@gmail.com");}}
  void resumeDoc(String a){
