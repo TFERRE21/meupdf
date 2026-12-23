@@ -15,6 +15,11 @@ with tempfile.TemporaryDirectory() as folder:
     c.save()
     protected=source+'p.pdf'
     w=PdfWriter(clone_from=source);w.encrypt('1234',algorithm='AES-256');w.write(protected)
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    sk=Ed25519PrivateKey.generate()
+    pub=sk.public_key().public_bytes_raw()
+    tok='OP1-'+base64.b64encode(sk.sign(b'oolivo-win-pro-1:ABC')).decode()
+    assert valid('ABC',tok,pub) and not valid('XYZ',tok,pub) and not valid('ABC',tok)
     root=tk.Tk();a=Reader(root);root.update()
     for f,pw in [(source,''),(protected,'1234')]:
         simpledialog.askstring=lambda *args,**kw:pw
@@ -22,7 +27,19 @@ with tempfile.TemporaryDirectory() as folder:
         a.open(f);root.update();assert len(a.doc)==3 and 'Oolivo' in a.page_text()
         a.scale(1.1);a.change();a.go(2);assert a.current()==2;a.change();a.go(0)
         a.toggle();a.toggle();root.update()
+        a.collapse();a.collapse()
+        assert not a.pro
+        a.demo=True;a.setmode('Texto')
+        import unittest.mock as mock
+        with mock.patch.object(a,'purchase') as dialog,mock.patch.object(fd,'asksaveasfilename') as save:
+            a.save();dialog.assert_called_once();save.assert_not_called()
+        a.remember(0);a.marks[0]=[('Texto',[(.1,.2)],'Olá',INK,18,2,True)]
+        a.undo();assert not a.dirty();a.redo();assert a.dirty()
+        a.marks={};a.setmode('Mover')
         marks={0:[('Grifar',[(.05,.1),(.3,.2)],''),('Texto',[(.3,.3)],'Anotado')]}
+        for kind in ['Retângulo','Elipse','Caneta','Seta','Sublinhar','Riscar']:
+            marks[0].append((kind,[(.1,.4),(.4,.6)],'',BLUE,14,3,False))
+        marks[0].append(('Texto',[(.25,.2)],'Linha um\nLinha dois',INK,20,2,True))
         out=f+'-copy.pdf';export(f,out,pw,marks)
         reader=PdfReader(out);assert reader.is_encrypted==bool(pw)
         if pw:assert reader.decrypt(pw)

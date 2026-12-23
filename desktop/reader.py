@@ -24,17 +24,22 @@ def export(src,dst,password,marks):
         width,height=float(box.width),float(box.height)
         buf=io.BytesIO()
         c=Canvas(buf,pagesize=(width,height))
-        for kind,pts,label in items:
+        for kind,pts,label,*style in items:
+            color,size,stroke,bold=style or (INK,13,2,False)
             coords=[(x*width,(1-y)*height) for x,y in pts]
             x,y=coords[0]; a,b=coords[-1]
             c.saveState()
-            c.setLineCap(1); c.setLineJoin(1); c.setLineWidth(1.7)
-            c.setStrokeColor(HexColor(RED)); c.setFillColor(HexColor(INK))
+            c.setLineCap(1); c.setLineJoin(1); c.setLineWidth(stroke)
+            c.setStrokeColor(HexColor(color)); c.setFillColor(HexColor(color))
             if kind=='Grifar':
                 c.setFillColor(HexColor('#ffda18')); c.setFillAlpha(.38)
                 c.rect(min(x,a),min(y,b),abs(a-x),abs(b-y),stroke=0,fill=1)
             elif kind=='Texto':
-                c.setFont('Helvetica',13); c.drawString(x,y-12,label)
+                c.setFont('Helvetica-Bold' if bold else 'Helvetica',size)
+                for j,line in enumerate(label.splitlines()):c.drawString(x,y-size*(1+j*1.2),line)
+            elif kind=='Retângulo':c.rect(min(x,a),min(y,b),abs(x-a),abs(y-b))
+            elif kind=='Elipse':c.ellipse(min(x,a),min(y,b),max(x,a),max(y,b))
+            elif kind=='Riscar':c.line(x,y,a,y)
             elif kind=='Caneta':
                 for p,q in zip(coords,coords[1:]): c.line(*p,*q)
             elif kind=='Sublinhar': c.line(x,y,a,y)
@@ -50,38 +55,83 @@ def export(src,dst,password,marks):
         except Exception:
             f.close();os.unlink(dst);raise
 
+
+import hashlib, base64, winreg, webbrowser, urllib.parse
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+PUBLIC=bytes.fromhex('f7e785605a36149dd93f491159ccc0739596d6f882d77d31790394428dac9ed2')
+CHECKOUT=''
+SUPPORT='tjesusferreira19@gmail.com'
+def device():
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SOFTWARE\Microsoft\Cryptography',0,winreg.KEY_READ|winreg.KEY_WOW64_64KEY) as k:
+        guid=winreg.QueryValueEx(k,'MachineGuid')[0]
+    return hashlib.sha256(('oolivo:win:'+guid).encode()).hexdigest()[:16].upper()
+def valid(code,token,key=PUBLIC):
+    try:
+        compact=''.join(token.split())
+        if not compact.startswith('OP1-'):return False
+        Ed25519PublicKey.from_public_bytes(key).verify(base64.b64decode(compact[4:],validate=True),('oolivo-win-pro-1:'+code).encode())
+        return True
+    except Exception:return False
+
 class Reader:
     def __init__(self,root):
         self.r=root;root.title('Oolivo PDF');root.geometry('1140x790');root.minsize(760,520)
         root.configure(bg=BG);root.option_add('*Font','{Segoe UI} 10')
         self.doc=None;self.path=None;self.images={};self.layout=[];self.zoom=1;self.fit=True
         self.mode='Mover';self.buttons={};self.pending=None;self.full=False;self.drag=None;self.history=[];self.marks={};self.single=False
-        self.top=tk.Frame(root,bg=INK,padx=12,pady=9);self.top.pack(fill='x')
-        tk.Label(self.top,text='OOLIVO  PDF',font=('Segoe UI',14,'bold'),bg=INK,fg='white').pack(side='left',padx=9)
-        def button(p,label,cmd,color='white',fg=INK):
-            b=tk.Button(p,text=label,command=cmd,bg=color,fg=fg,activebackground='#dbe8ff',activeforeground=INK,relief='flat',cursor='hand2',padx=8,pady=5,bd=0)
-            b.pack(side='left',padx=2);return b
-        button(self.top,'Abrir PDF',self.open,BLUE,'white')
-        button(self.top,'Salvar cópia',self.save,'#294263','white')
-        button(self.top,'Copiar texto',self.copy,'#294263','white')
-        button(self.top,'Ler em voz alta',self.speak,'#294263','white')
-        button(self.top,'Tela cheia  F11',self.toggle,'#294263','white')
-        self.bar=tk.Frame(root,bg='white',pady=5,padx=8);self.bar.pack(fill='x')
-        for m in ['Mover','Grifar','Caneta','Sublinhar','Seta','Texto','Borracha']:
-            self.buttons[m]=button(self.bar,m,lambda m=m:self.setmode(m))
-        button(self.bar,'Desfazer',self.undo)
-        self.bottom=tk.Frame(root,bg='white',pady=6);self.bottom.pack(side='bottom',fill='x')
+        self.code=device();self.lic=Path(os.environ['LOCALAPPDATA'])/'Oolivo'/'pro.key'
+        try:self.pro=valid(self.code,self.lic.read_text())
+        except OSError:self.pro=False
+        self.demo=False;self.future=[];self.color=INK;self.fontsize=14;self.pen=2;self.bold=False;self.saved={};self.folded=False
+        root.geometry('1190x810');root.minsize(820,550);root.configure(bg='#f5f7fb')
+        self.top=tk.Frame(root,bg=INK,padx=14,pady=11);self.top.pack(fill='x')
+        tk.Label(self.top,text='◉  Oolivo',font=('Segoe UI',16,'bold'),bg=INK,fg='white').pack(side='left')
+        tk.Label(self.top,text=' PDF   ',font=('Segoe UI',13),bg=INK,fg='#90b5ff').pack(side='left')
+        def button(p,label,cmd,color='white',fg=INK,side='left'):
+            b=tk.Button(p,text=label,command=cmd,bg=color,fg=fg,activebackground='#dce8ff',activeforeground=INK,relief='flat',cursor='hand2',padx=10,pady=6,bd=0,font=('Segoe UI',10,'bold'))
+            b.pack(side=side,padx=2);return b
+        self.mk=button
+        self.buy=button(self.top,'PRO   •   R$ 19,90' if not self.pro else '✓  Pro ativo',self.purchase,'#ffdc87',INK,'right')
+        button(self.top,'＋  Abrir',self.open,BLUE,'white')
+        button(self.top,'Salvar cópia',self.save,'#293e61','white')
+        button(self.top,'Buscar',self.findtext,'#293e61','white')
+        button(self.top,'Copiar',self.copy,'#293e61','white')
+        button(self.top,'▶  Voz',self.speak,'#293e61','white')
+        button(self.top,'⛶  F11',self.toggle,'#293e61','white')
+        self.bar=tk.Frame(root,bg='white',pady=5,padx=12);self.bar.pack(fill='x')
+        self.fold=button(self.bar,'☰  Ferramentas',self.collapse,'#eef3ff',BLUE)
+        button(self.bar,'↶  Desfazer',self.undo);button(self.bar,'↷  Refazer',self.redo)
+        self.hint=tk.Label(self.bar,text='Leitura',bg='white',fg='#516885',anchor='w');self.hint.pack(side='left',padx=10)
+        self.bottom=tk.Frame(root,bg='white',pady=5,padx=8);self.bottom.pack(side='bottom',fill='x')
         p=self.bottom
-        button(p,'◀',lambda:self.go(self.current()-1))
-        self.num=tk.Entry(p,width=5,justify='center');self.num.pack(side='left');self.num.bind('<Return>',lambda e:self.jump())
+        button(p,'‹',lambda:self.go(self.current()-1))
+        self.num=tk.Entry(p,width=5,justify='center',relief='flat',bg='#edf3fc');self.num.pack(side='left');self.num.bind('<Return>',lambda e:self.jump())
         self.count=tk.Label(p,text='/ 0',bg='white');self.count.pack(side='left')
-        button(p,'▶',lambda:self.go(self.current()+1))
+        button(p,'›',lambda:self.go(self.current()+1))
         self.switch=button(p,'Página única',self.change)
         button(p,'−',lambda:self.scale(.85))
-        self.ratio=button(p,'Largura',lambda:self.scale(0))
+        self.ratio=button(p,'100%',lambda:self.scale(0))
         button(p,'+',lambda:self.scale(1.18))
         button(p,'Ajustar largura',lambda:self.scale(0))
         self.status=tk.Label(p,bg='white',fg=BLUE);self.status.pack(side='right',padx=10)
+        self.rail=tk.Frame(root,bg='white',padx=12,pady=10)
+        self.rail.pack(side='left',fill='y',pady=1)
+        def title(s):
+            tk.Label(self.rail,text=s,bg='white',fg='#5c708f',font=('Segoe UI',9,'bold')).pack(anchor='w',pady=(5,6))
+        title('FERRAMENTAS')
+        tile=tk.Frame(self.rail,bg='white');tile.pack()
+        for j,(m,symbol) in enumerate(zip(['Mover','Texto','Grifar','Caneta','Sublinhar','Seta','Retângulo','Elipse','Riscar','Borracha'],['✥','T','▰','✎','U̲','↗','□','○','S̶','◇'])):
+            b=tk.Button(tile,text=symbol+'\n'+m,width=10,pady=5,relief='flat',bd=0,font=('Segoe UI',10),cursor='hand2',activebackground='#dce9ff',command=lambda name=m:self.setmode(name))
+            b.grid(row=j//2,column=j%2,padx=2,pady=2,sticky='nsew');self.buttons[m]=b
+        title('COR DO TRAÇO E TEXTO')
+        palette=tk.Frame(self.rail,bg='white');palette.pack()
+        self.swatches={}
+        for col in [INK,BLUE,'#d72c50','#048165','#983add','#d17200']:
+            t=tk.Button(palette,bg=col,fg='white',width=2,bd=0,relief='flat',cursor='hand2',command=lambda color=col:self.ink(color));t.pack(side='left',padx=2)
+            self.swatches[col]=t
+        self.ink(INK)
+        self.stylebtn=tk.Button(self.rail,bg='#edf3ff',fg=BLUE,relief='flat',pady=6,text='Texto 14 pt   •   Traço 2 pt',command=self.style,cursor='hand2');self.stylebtn.pack(fill='x',pady=8)
+        self.badge=tk.Label(self.rail,bg='#edf3ff',fg=BLUE,padx=8,pady=10,wraplength=175,text='Edição Pro liberada' if self.pro else 'Teste a edição grátis.\nSalve com o Pro.');self.badge.pack(fill='x')
         self.area=tk.Frame(root);self.area.pack(fill='both',expand=True)
         self.v=ttk.Scrollbar(self.area,orient='vertical',command=self.ys);self.v.pack(side='right',fill='y')
         self.h=ttk.Scrollbar(self.area,orient='horizontal');self.h.pack(side='bottom',fill='x')
@@ -90,10 +140,77 @@ class Reader:
         cv=self.cv;cv.bind('<Configure>',self.resize);cv.bind('<MouseWheel>',self.wheel)
         cv.bind('<Button-1>',self.down);cv.bind('<B1-Motion>',self.move);cv.bind('<ButtonRelease-1>',self.up)
         cv.bind('<Double-Button-1>',lambda e:self.open() if not self.doc else None)
-        for k,f in [('Control-o',self.open),('Control-s',self.save),('Control-z',self.undo),('F11',self.toggle),('Escape',lambda:self.toggle() if self.full else self.setmode('Mover')),('Next',lambda:self.go(self.current()+1)),('Prior',lambda:self.go(self.current()-1)),('Down',lambda:self.ys('scroll',1,'units')),('Up',lambda:self.ys('scroll',-1,'units'))]:
+        for k,f in [('Control-y',self.redo),('Control-f',self.findtext),('Control-o',self.open),('Control-s',self.save),('Control-z',self.undo),('F11',self.toggle),('Escape',lambda:self.toggle() if self.full else self.setmode('Mover')),('Next',lambda:self.go(self.current()+1)),('Prior',lambda:self.go(self.current()-1)),('Down',lambda:self.ys('scroll',1,'units')),('Up',lambda:self.ys('scroll',-1,'units'))]:
             root.bind('<'+k+'>',lambda e,fn=f:fn())
         root.protocol('WM_DELETE_WINDOW',self.close);self.setmode('Mover');self.voice=None
-    def dirty(self):return any(self.marks.values())
+    def collapse(self):
+        self.folded=not self.folded
+        if self.folded:self.rail.pack_forget()
+        else:self.rail.pack(side='left',fill='y',before=self.area,pady=1)
+    def ink(self,color):
+        self.color=color
+        for col,b in self.swatches.items():b.config(text='✓' if col==color else '')
+    def style(self):
+        d=tk.Toplevel(self.r);d.title('Estilo');d.transient(self.r);d.grab_set()
+        size=tk.IntVar(value=self.fontsize);stroke=tk.IntVar(value=self.pen);bold=tk.BooleanVar(value=self.bold)
+        for name,var,end in [('Tamanho da letra',size,72),('Espessura do traço',stroke,12)]:
+            tk.Scale(d,label=name,length=280,variable=var,from_=1 if var==stroke else 7,to=end,orient='horizontal').pack(padx=22,pady=10)
+        tk.Checkbutton(d,text='Negrito',variable=bold).pack()
+        def apply():
+            self.fontsize=size.get();self.pen=stroke.get();self.bold=bold.get();self.stylebtn.config(text=f'Texto {self.fontsize} pt   •   Traço {self.pen} pt');d.destroy()
+        self.mk(d,'Aplicar',apply,BLUE,'white').pack(padx=20,pady=12)
+    def findtext(self):
+        if not self.doc:return
+        term=simpledialog.askstring('Pesquisar • Ctrl+F','Texto a localizar',initialvalue=getattr(self,'term',''))
+        if not term:return
+        start=self.current()+int(term==getattr(self,'term',''));self.term=term
+        for j in range(len(self.doc)):
+            i=(start+j)%len(self.doc);p=self.doc[i];t=p.get_textpage();value=t.get_text_bounded();t.close();p.close()
+            if term.casefold() in value.casefold():
+                self.go(i);self.status.config(text='Encontrado • pág. '+str(i+1));return
+        mb.showinfo('Pesquisa','Texto não localizado.')
+    def purchase(self,preview=False):
+        if self.pro:mb.showinfo('Oolivo Pro','Licença ativa neste computador.\nCódigo '+self.code);return
+        d=tk.Toplevel(self.r);d.title('Oolivo PDF Pro');d.transient(self.r);d.grab_set();d.configure(bg='white')
+        head=tk.Frame(d,bg=INK,padx=24,pady=16);head.pack(fill='x')
+        tk.Label(head,text='OOLIVO     /     WINDOWS',bg=INK,fg='#9ecaff',font=('Segoe UI',9,'bold')).pack(anchor='w')
+        tk.Label(head,text='Editor Pro    •    R$ 19,90',bg=INK,fg='white',font=('Segoe UI',19,'bold')).pack(anchor='w')
+        tk.Label(head,text='Compra única para um computador',bg=INK,fg='white').pack(anchor='w')
+        panel=tk.Frame(d,bg='white',padx=24,pady=14);panel.pack(fill='both')
+        def label(s):tk.Label(panel,text=s,bg='white',fg=INK,wraplength=400,justify='left').pack(anchor='w',pady=4)
+        label('Escreva, grife, desenhe e salve cópias anotadas. A leitura, a busca e a cópia de texto continuam gratuitas.')
+        label('Código do computador')
+        def copycode():self.r.clipboard_clear();self.r.clipboard_append(self.code);codebtn.config(text=self.code+'   ✓ copiado')
+        codebtn=tk.Button(panel,text=self.code+'    •    Copiar',font=('Consolas',12,'bold'),command=copycode,bg='#e6efff',fg=BLUE,relief='flat');codebtn.pack(fill='x')
+        label('A licença é enviada manualmente por e-mail após a confirmação do pagamento. Guarde a chave para reinstalar.')
+        def contact():
+            webbrowser.open('mailto:'+SUPPORT+'?'+urllib.parse.urlencode({'subject':'Licença Oolivo PDF Pro','body':'Solicito uma licença de R$ 19,90 para o computador '+self.code+'. Meu e-mail de compra é: '},quote_via=urllib.parse.quote))
+        def line(text,cmd,bg=BLUE,fg='white'):
+            tk.Button(panel,text=text,command=cmd,bg=bg,fg=fg,relief='flat',cursor='hand2',pady=7,font=('Segoe UI',10,'bold')).pack(fill='x',pady=3)
+        if CHECKOUT:
+            line('Comprar com Stripe  ↗',lambda:webbrowser.open(CHECKOUT+'?client_reference_id='+self.code))
+        line('Solicitar licença por e-mail',contact,'#e9efff',BLUE)
+        label(SUPPORT+'   •   Informe o código acima.')
+        label('Já comprou? Cole sua licença aqui.')
+        box=tk.Entry(panel,width=45,bg='#f2f5fb',relief='flat');box.pack(fill='x',ipady=6)
+        def activate():
+            token=box.get().strip()
+            if not valid(self.code,token):mb.showerror('Ativação','Confira a licença e o código do computador.',parent=d);return
+            try:self.lic.parent.mkdir(parents=True,exist_ok=True);self.lic.write_text(token)
+            except OSError:mb.showerror('Licença','Não foi possível salvar a licença.',parent=d);return
+            self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.status.config(text='Pro ativo');d.destroy()
+        line('Ativar licença',activate,INK)
+        if preview:line('Testar edição sem salvar',lambda:(setattr(self,'demo',True),self.badge.config(text='Prévia • ative para salvar'),d.destroy()),'#eef4ff',BLUE)
+        self.r.wait_window(d)
+    def write_text(self):
+        d=tk.Toplevel(self.r);d.title('Inserir texto');d.transient(self.r);d.grab_set();result=[]
+        entry=tk.Text(d,width=42,height=6,font=('Segoe UI',12),wrap='none');entry.pack(padx=12,pady=12);entry.focus_set()
+        tk.Button(d,text='Inserir no PDF',bg=BLUE,fg='white',command=lambda:(result.append(entry.get('1.0','end-1c')),d.destroy())).pack(pady=8)
+        self.r.wait_window(d);return result[0] if result else ''
+    def redo(self):
+        if self.future:
+            i,items=self.future.pop();self.history.append((i,self.marks.get(i,[])[:]));self.marks[i]=items;self.go(i);self.draw(i)
+    def dirty(self):return {i:v for i,v in self.marks.items() if v}!=self.saved
     def discard(self):return not self.dirty() or mb.askyesno('Oolivo PDF','Deseja sair deste documento? Apenas as cópias já salvas manterão as anotações.')
     def close(self):
         if self.discard():
@@ -117,7 +234,7 @@ class Reader:
                 if password is None:return
         self.stop()
         if self.doc:self.doc.close()
-        self.doc=doc;self.sizes=sizes;self.path=path;self.password=password;self.history=[];self.marks={};self.fit=True;self.index=0;self.drag=None
+        self.doc=doc;self.sizes=sizes;self.path=path;self.password=password;self.saved={};self.future=[];self.term='';self.history=[];self.marks={};self.fit=True;self.index=0;self.drag=None
         self.r.title(Path(path).name+'   •   Oolivo PDF');self.count.config(text='/ '+str(len(doc)));self.setmode('Mover');self.build(0)
     def resize(self,e):
         if self.pending:self.r.after_cancel(self.pending)
@@ -130,8 +247,10 @@ class Reader:
     def build(self,index=None):
         cv=self.cv;W=cv.winfo_width();H=cv.winfo_height()
         if not self.doc:
-            cv.delete('all');cv.create_text(W/2,H/2-35,text='Oolivo PDF',fill=INK,font=('Segoe UI',32,'bold'))
-            cv.create_text(W/2,H/2+20,text='Clique duas vezes para abrir um PDF   •   Ctrl + O',fill=BLUE,font=('Segoe UI',13));return
+            cv.delete('all');cv.create_text(W/2,H/2-35,text='Oolivo PDF',fill=INK,font=('Segoe UI',34,'bold'))
+            cv.create_text(W/2,H/2-105,text='◉',font=('Segoe UI',44),fill=BLUE)
+            cv.create_text(W/2,H/2+70,text='Leitura local   •   Busca   •   Anotações Pro',fill='#536785',font=('Segoe UI',11))
+            cv.create_text(W/2,H/2+20,text='Abra um documento com Ctrl + O ou clique duas vezes',fill=BLUE,font=('Segoe UI',13));return
         n=self.current() if index is None else index
         if self.fit:self.zoom=max(.05,(W-44)/max(s[0] for s in self.sizes))
         self.ratio.config(text=f'{round(self.zoom*100)}%')
@@ -176,28 +295,36 @@ class Reader:
     def toggle(self):
         self.full=not self.full;self.r.attributes('-fullscreen',self.full)
         if self.full:
+            self.rail.pack_forget()
             self.setmode('Mover')
             for p in (self.top,self.bar,self.bottom):p.pack_forget()
         else:
-            for p in (self.top,self.bar,self.bottom):p.pack(before=self.area,side='bottom' if p==self.bottom else 'top',fill='x')
+            if not self.folded:self.rail.pack(side='left',fill='y',before=self.area,pady=1)
+            for p in (self.top,self.bar,self.bottom):p.pack(before=self.area if self.folded else self.rail,side='bottom' if p==self.bottom else 'top',fill='x')
     def setmode(self,m):
+        if m!='Mover' and not self.pro and not self.demo:
+            self.purchase(True)
+            if not self.pro and not self.demo:return
+        self.hint.config(text={'Mover':'Arraste para navegar','Texto':'Clique na página para escrever','Borracha':'Clique sobre uma anotação'}.get(m,'Clique e arraste na página'))
         self.mode=m;self.drag=None;self.cv.config(cursor='hand2' if m=='Mover' else 'crosshair')
-        for name,b in self.buttons.items():b.config(bg='#dfebff' if name==m else 'white',fg=BLUE if name==m else INK)
+        for name,b in self.buttons.items():b.config(bg=BLUE if name==m else '#f1f5fa',fg='white' if name==m else INK)
     def geom(self,i):return self.layout[0 if self.single else i][1:]
     def draw(self,i):
         if i not in self.images:return
         x,y,w,h=self.geom(i);cv=self.cv;cv.delete('m'+str(i));tags=('p'+str(i),'m'+str(i))
         items=self.marks.get(i,[])[:]
         if self.drag and i==self.drag[0]:items.append((self.mode,self.drag[1],''))
-        for kind,pts,label in items:
+        for kind,pts,label,*style in items:
+            color,size,stroke,bold=style or (self.color,self.fontsize,self.pen,self.bold)
             line=[(x+a*w,y+b*h) for a,b in pts];u,v=line[0];a,b=line[-1]
             if kind=='Grifar':cv.create_rectangle(u,v,a,b,fill='#ffd500',outline='',stipple='gray50',tags=tags)
-            elif kind=='Texto':cv.create_text(u,v,anchor='nw',font=('Arial',-max(1,int(13*self.zoom))),text=label,fill=INK,tags=tags)
+            elif kind=='Texto':cv.create_text(u,v,anchor='nw',font=('Arial',-max(1,int(size*self.zoom)),'bold' if bold else 'normal'),text=label,fill=color,tags=tags)
+            elif kind in ('Elipse','Retângulo'):(cv.create_oval if kind=='Elipse' else cv.create_rectangle)(u,v,a,b,outline=color,width=max(1,stroke*self.zoom),tags=tags)
             elif len(line)>1:
-                if kind=='Sublinhar':line=[(u,v),(a,v)]
-                cv.create_line(line,fill=RED,width=max(1,1.7*self.zoom),arrow='last' if kind=='Seta' else 'none',tags=tags)
+                if kind in ('Sublinhar','Riscar'):line=[(u,v),(a,v)]
+                cv.create_line(line,fill=color,width=max(1,stroke*self.zoom),arrow='last' if kind=='Seta' else 'none',tags=tags)
     def remember(self,i):
-        self.history.append((i,self.marks.get(i,[])[:]))
+        self.future.clear();self.history.append((i,self.marks.get(i,[])[:]))
         if len(self.history)>100:self.history.pop(0)
     def down(self,e):
         self.cv.focus_set()
@@ -207,11 +334,11 @@ class Reader:
             if not (x<=X<=x+w and y<=Y<=y+h):continue
             pt=((X-x)/w,(Y-y)/h);items=self.marks.setdefault(i,[])
             if self.mode=='Texto':
-                label=simpledialog.askstring('Anotação','Digite o texto')
-                if label:self.remember(i);items.append(('Texto',[pt],label));self.draw(i)
+                label=self.write_text()
+                if label:self.remember(i);items.append(('Texto',[pt],label,self.color,self.fontsize,self.pen,self.bold));self.draw(i)
             elif self.mode=='Borracha':
                 for k in range(len(items)-1,-1,-1):
-                    kind,points,label=items[k];xs=[x+a*w for a,b in points];ys=[y+b*h for a,b in points]
+                    kind,points,label,*style=items[k];xs=[x+a*w for a,b in points];ys=[y+b*h for a,b in points]
                     if min(xs)-6<=X<=max(xs)+6+len(label)*8*self.zoom and min(ys)-6<=Y<=max(ys)+6+(16*self.zoom if label else 0):
                         self.remember(i);items.pop(k);self.draw(i);break
             else:self.drag=(i,[pt])
@@ -227,11 +354,11 @@ class Reader:
     def up(self,e):
         if self.drag:
             i,pts=self.drag;self.drag=None
-            if len(pts)>1:self.remember(i);self.marks[i].append((self.mode,pts,''))
+            if len(pts)>1:self.remember(i);self.marks[i].append((self.mode,pts,'',self.color,self.fontsize,self.pen,self.bold))
             self.draw(i)
     def undo(self):
         if self.history:
-            i,items=self.history.pop();self.marks[i]=items;self.go(i);self.draw(i)
+            i,items=self.history.pop();self.future.append((i,self.marks.get(i,[])[:]));self.marks[i]=items;self.go(i);self.draw(i)
     def page_text(self):
         if not self.doc:return ''
         p=self.doc[self.current()];t=p.get_textpage();value=t.get_text_bounded();t.close();p.close()
@@ -256,11 +383,14 @@ class Reader:
             except Exception:mb.showerror('Leitura','Voz do Windows indisponível.')
     def save(self):
         if not self.doc:return
+        if not self.pro:
+            self.purchase()
+            if not self.pro:return
         path=fd.asksaveasfilename(initialfile=Path(self.path).stem+' - anotado.pdf',defaultextension='.pdf',filetypes=[('Documento PDF','*.pdf')],confirmoverwrite=False)
         if not path:return
         if os.path.exists(path):mb.showinfo('Escolha outro nome','Use um novo nome para preservar os arquivos existentes.');return
         try:
-            export(self.path,path,self.password,self.marks);self.status.config(text='Cópia salva')
+            export(self.path,path,self.password,self.marks);self.saved={i:v[:] for i,v in self.marks.items() if v};self.status.config(text='Cópia salva')
             mb.showinfo('Oolivo PDF','Cópia salva em\n'+path)
         except Exception as e:mb.showerror('Erro ao salvar',str(e))
 

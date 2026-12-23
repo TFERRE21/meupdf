@@ -26,7 +26,7 @@ jobs:
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Q setup.iss
           if ($LASTEXITCODE) { throw "Setup failed" }
-          $p = Start-Process ".\out\Oolivo-PDF-Setup-1.0.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          $p = Start-Process ".\out\Oolivo-PDF-Setup-1.1.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode) { throw "Install failed" }
           $app = Start-Process "$env:LOCALAPPDATA\Programs\Oolivo PDF\OolivoPDF.exe" -PassThru
           Start-Sleep 6
