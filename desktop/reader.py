@@ -73,6 +73,28 @@ def valid(code,token,key=PUBLIC):
         return True
     except Exception:return False
 
+
+import queue, threading, json, urllib.request, re, tempfile
+VERSION='1.2.0'
+CHANNEL='https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/'
+def remote(url,body=None):
+    req=urllib.request.Request(url,data=json.dumps(body).encode() if body else None,headers={'User-Agent':'Oolivo-PDF-Windows/'+VERSION,'Content-Type':'application/json','Cache-Control':'no-cache'})
+    with urllib.request.urlopen(req,timeout=12) as r:
+        return json.loads(r.read(16384))
+def newer(item):
+    ver=item['version']
+    return bool(re.fullmatch(r'\d+\.\d+\.\d+',ver) and re.fullmatch('[0-9a-f]{64}',item['sha256']) and tuple(map(int,ver.split('.')))>tuple(map(int,VERSION.split('.'))))
+def download(item):
+    path=Path(tempfile.mkdtemp(prefix='Oolivo-'))/'Oolivo-PDF-Setup.exe'
+    digest=hashlib.sha256()
+    with urllib.request.urlopen(CHANNEL+'Oolivo-PDF-Setup.exe',timeout=40) as r,path.open('xb') as out:
+        while chunk:=r.read(262144):
+            if out.tell()+len(chunk)>170000000:raise ValueError()
+            digest.update(chunk);out.write(chunk)
+    if digest.hexdigest()!=item['sha256']:
+        path.unlink();raise ValueError()
+    return path
+
 class Reader:
     def __init__(self,root):
         self.r=root;root.title('Oolivo PDF');root.geometry('1140x790');root.minsize(760,520)
@@ -82,6 +104,9 @@ class Reader:
         self.code=device();self.lic=Path(os.environ['LOCALAPPDATA'])/'Oolivo'/'pro.key'
         try:self.pro=valid(self.code,self.lic.read_text())
         except OSError:self.pro=False
+        self.manual=self.pro;self.order=self.lic.with_name('checkout.dat');self.receipt=self.lic.with_name('active.dat')
+        if CHECKOUT and not self.pro and self.order.exists():
+            self.pro=self.recover();root.after(2000,lambda:self.verify_order(30 if not self.pro else 0))
         self.demo=False;self.future=[];self.color=INK;self.fontsize=14;self.pen=2;self.bold=False;self.saved={};self.folded=False
         root.geometry('1190x810');root.minsize(820,550);root.configure(bg='#f5f7fb')
         self.top=tk.Frame(root,bg=INK,padx=14,pady=11);self.top.pack(fill='x')
@@ -99,6 +124,7 @@ class Reader:
         button(self.top,'▶  Voz',self.speak,'#293e61','white')
         button(self.top,'⛶  F11',self.toggle,'#293e61','white')
         self.bar=tk.Frame(root,bg='white',pady=5,padx=12);self.bar.pack(fill='x')
+        button(self.bar,'Atualizar',self.update,'white',BLUE,'right')
         self.fold=button(self.bar,'☰  Ferramentas',self.collapse,'#eef3ff',BLUE)
         button(self.bar,'↶  Desfazer',self.undo);button(self.bar,'↷  Refazer',self.redo)
         self.hint=tk.Label(self.bar,text='Leitura',bg='white',fg='#516885',anchor='w');self.hint.pack(side='left',padx=10)
@@ -169,6 +195,79 @@ class Reader:
             if term.casefold() in value.casefold():
                 self.go(i);self.status.config(text='Encontrado • pág. '+str(i+1));return
         mb.showinfo('Pesquisa','Texto não localizado.')
+    def paid(self,result):
+        if not result or result.get('active') is not True or result.get('device')!=self.code:return False
+        import win32crypt, time
+        self.receipt.parent.mkdir(parents=True,exist_ok=True)
+        data=json.dumps([self.code,int(time.time())]).encode()
+        self.receipt.write_bytes(win32crypt.CryptProtectData(data,'Oolivo PDF',None,None,None,1))
+        self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.status.config(text='Pro ativo')
+        if getattr(self,'dialog',None) and self.dialog.winfo_exists():self.dialog.destroy()
+        return True
+    def recover(self):
+        import time, win32crypt
+        try:
+            code,t=json.loads(win32crypt.CryptUnprotectData(self.receipt.read_bytes(),None,None,None,1)[1])
+            return code==self.code and 0<=time.time()-t<=30*86400
+        except Exception:return False
+    def verify_order(self,n=0):
+        if not self.order.exists() or getattr(self,'busyorder',False):return
+        self.busyorder=True
+        def work():
+            return remote(CHECKOUT+'/status',{'device':self.code,'order':self.order.read_text()})
+        def cb(data):
+            self.busyorder=False
+            if self.paid(data):return
+            if data and data.get('ended'):
+                self.order.unlink(missing_ok=True);self.receipt.unlink(missing_ok=True)
+                if not self.manual:
+                    self.pro=False;self.buy.config(text='PRO   •   R$ 19,90');self.badge.config(text='Ative para salvar')
+                return
+            if n>0:self.r.after(6000,lambda:self.verify_order(n-1))
+        self.task(work,cb)
+    def start_order(self):
+        if getattr(self,'buying',False):return
+        self.buying=True
+        def work():
+            return remote(CHECKOUT+'/checkout',{'device':self.code,'order':self.order.read_text() if self.order.exists() else ''})
+        def cb(data):
+            self.buying=False
+            if self.paid(data):return
+            if not data or not data.get('url','').startswith('https://checkout.stripe.com/') or not re.fullmatch('cs_live_[A-Za-z0-9_]+',data.get('order','')):
+                mb.showinfo('Compra','Pagamento online indisponível. Solicite a licença por e-mail.');return
+            self.order.parent.mkdir(parents=True,exist_ok=True);self.order.write_text(data['order'])
+            webbrowser.open(data['url']);self.verify_order(120)
+        self.task(work,cb)
+    def task(self,work,callback):
+        q=queue.Queue()
+        def run():
+            try:q.put(work())
+            except Exception:q.put(None)
+        def poll():
+            try:result=q.get_nowait()
+            except queue.Empty:self.r.after(150,poll);return
+            callback(result)
+        threading.Thread(target=run,daemon=True).start();poll()
+    def update(self,manual=True):
+        if getattr(self,'checking',False):return
+        self.checking=True
+        def finish(path):
+            self.checking=False
+            if not path:mb.showerror('Atualização','Falha no download ou na conferência do arquivo. Tente novamente.');return
+            if mb.askyesno('Oolivo PDF','Download conferido. Fechar o programa e iniciar o instalador?') and self.discard():
+                os.startfile(path);self.r.destroy()
+        def offer(item):
+            self.checking=False
+            if item is None:
+                if manual:mb.showwarning('Atualização','Não foi possível consultar novas versões.')
+                return
+            if item and mb.askyesno('Atualização','Versão '+item['version']+' disponível. Baixar agora?'):
+                self.checking=True;self.task(lambda:download(item),finish)
+            elif manual and not item:mb.showinfo('Oolivo PDF','Você já está na versão '+VERSION+'.')
+        def check():
+            data=remote(CHANNEL+'update.json')
+            return data if newer(data) else {}
+        self.task(check,offer)
     def purchase(self,preview=False):
         if self.pro:mb.showinfo('Oolivo Pro','Licença ativa neste computador.\nCódigo '+self.code);return
         d=tk.Toplevel(self.r);d.title('Oolivo PDF Pro');d.transient(self.r);d.grab_set();d.configure(bg='white')
@@ -182,13 +281,13 @@ class Reader:
         label('Código do computador')
         def copycode():self.r.clipboard_clear();self.r.clipboard_append(self.code);codebtn.config(text=self.code+'   ✓ copiado')
         codebtn=tk.Button(panel,text=self.code+'    •    Copiar',font=('Consolas',12,'bold'),command=copycode,bg='#e6efff',fg=BLUE,relief='flat');codebtn.pack(fill='x')
-        label('A licença é enviada manualmente por e-mail após a confirmação do pagamento. Guarde a chave para reinstalar.')
+        label('A Stripe recebe o código do computador. A ativação ocorre após o pagamento. Reconecte em até 30 dias.' if CHECKOUT else 'Solicite sua licença por e-mail. Guarde a chave para reinstalar.')
         def contact():
             webbrowser.open('mailto:'+SUPPORT+'?'+urllib.parse.urlencode({'subject':'Licença Oolivo PDF Pro','body':'Solicito uma licença de R$ 19,90 para o computador '+self.code+'. Meu e-mail de compra é: '},quote_via=urllib.parse.quote))
         def line(text,cmd,bg=BLUE,fg='white'):
             tk.Button(panel,text=text,command=cmd,bg=bg,fg=fg,relief='flat',cursor='hand2',pady=7,font=('Segoe UI',10,'bold')).pack(fill='x',pady=3)
         if CHECKOUT:
-            line('Comprar com Stripe  ↗',lambda:webbrowser.open(CHECKOUT+'?client_reference_id='+self.code))
+            line('Comprar com Stripe  ↗',self.start_order)
         line('Solicitar licença por e-mail',contact,'#e9efff',BLUE)
         label(SUPPORT+'   •   Informe o código acima.')
         label('Já comprou? Cole sua licença aqui.')
@@ -400,4 +499,5 @@ if __name__=='__main__':
     root=tk.Tk();root.iconbitmap(str(Path(__file__).with_name('oolivo.ico')))
     app=Reader(root)
     if len(sys.argv)>1:root.after(200,lambda:app.open(sys.argv[1]))
+    root.after(3500,lambda:app.update(False))
     root.mainloop()

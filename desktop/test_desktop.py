@@ -47,4 +47,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert len(reader.pages)==3
         a.doc.close();a.doc=None
     root.destroy()
+assert newer({'version':'1.3.0','sha256':'0'*64})
+assert not newer({'version':'1.2.0','sha256':'0'*64})
+assert not newer({'version':'2.0.0','sha256':'x'})
 print('Desktop tests OK')
