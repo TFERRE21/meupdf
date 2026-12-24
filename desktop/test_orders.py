@@ -19,7 +19,8 @@ with patch('stripe.checkout.Session.retrieve',return_value=s):
     assert not check()
 print('Payment validation OK')
 import stripe
-with patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as create:
+with patch('stripe.Account.retrieve'),patch('orders.hashlib.sha256') as hashed,patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as create:
+    hashed.return_value.hexdigest.return_value='33b1534625dbc0f9916f83f7058f21a77c306995b4a9f7c00f5db42f9088ae9f'
     create.return_value=MagicMock(id='cs_live_example',url='https://checkout.stripe.com/c/pay/example')
     r=client.post('/oolivo/checkout',json={'device':code,'amount':2})
     assert r.status_code==200 and r.json['order']=='cs_live_example'

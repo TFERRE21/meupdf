@@ -20,7 +20,13 @@ with tempfile.TemporaryDirectory() as folder:
     pub=sk.public_key().public_bytes_raw()
     tok='OP1-'+base64.b64encode(sk.sign(b'oolivo-win-pro-1:ABC')).decode()
     assert valid('ABC',tok,pub) and not valid('XYZ',tok,pub) and not valid('ABC',tok)
-    root=tk.Tk();a=Reader(root);root.update()
+    from tkinterdnd2 import TkinterDnD,DND_FILES
+    root=TkinterDnD.Tk();a=Reader(root);root.update()
+    a.cv.drop_target_register(DND_FILES);a.cv.dnd_bind('<<Drop>>',a.drop)
+    a.build();assert a.cv.find_withtag('buy') and a.cv.find_withtag('open')
+    assert CHECKOUT.startswith('https://')
+    import unittest.mock as mock
+    with mock.patch.object(a,'start_order') as go:a.buy.invoke();go.assert_called_once()
     for f,pw in [(source,''),(protected,'1234')]:
         simpledialog.askstring=lambda *args,**kw:pw
         mb.showerror=lambda *args:(_ for _ in ()).throw(Exception(args))
@@ -58,7 +64,7 @@ with tempfile.TemporaryDirectory() as folder:
         a.verify_order()
         assert not a.pro and not a.recover()
     root.destroy()
-assert newer({'version':'1.3.0','sha256':'0'*64})
+assert newer({'version':'1.3.1','sha256':'0'*64})
 assert not newer({'version':'1.2.0','sha256':'0'*64})
 assert not newer({'version':'2.0.0','sha256':'x'})
 print('Desktop tests OK')
