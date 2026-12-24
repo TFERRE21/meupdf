@@ -1,10 +1,10 @@
-name: Oolivo PDF Windows
+name: Oolivo PDF Store build
 on:
   push:
-    branches: [desktop-windows-1, desktop-study-200]
+    branches: [store-oolivo-200]
     paths: ['desktop/**', '.github/workflows/desktop.yml']
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: oolivo-desktop-${{ github.ref_name }}
   cancel-in-progress: ${{ github.ref_name == 'desktop-study-200' }}
@@ -34,44 +34,14 @@ jobs:
           name: capturas
           path: desktop/*.png
       - run: python -m PyInstaller --noconfirm --windowed --name OolivoPDF --icon oolivo.ico --add-data "oolivo.ico;." --collect-all winrt --collect-all pypdfium2_raw --collect-all reportlab --collect-all tkinterdnd2 --collect-all docx --collect-all openpyxl --log-level WARN reader.py
-      - name: Install and launch
-        run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Q setup.iss
-          if ($LASTEXITCODE) { throw "Setup failed" }
-          $p = Start-Process ".\out\Oolivo-PDF-Setup-2.0.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-          if ($p.ExitCode) { throw "Install failed" }
-          $app = Start-Process "$env:LOCALAPPDATA\Programs\Oolivo PDF\OolivoPDF.exe" -PassThru
-          Start-Sleep 6
+      - run: |
+          $app = Start-Process "dist/OolivoPDF/OolivoPDF.exe" -PassThru
+          Start-Sleep 7
           $app.Refresh()
-          Write-Host $app.MainWindowTitle
           if ($app.HasExited -or $app.MainWindowTitle -ne "Oolivo PDF") {throw "Launch failed"}
           Stop-Process -Id $app.Id
-          Get-FileHash out\*.exe | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: Oolivo-Windows
-          path: desktop/out/*.exe
+          name: Store-x64
+          path: desktop/dist/OolivoPDF
           if-no-files-found: error
-
-      - name: Publish Windows downloads
-        if: github.ref_name == 'desktop-windows-1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -eu
-          cd out
-          file=Oolivo-PDF-Setup-2.0.0.exe
-          tag="windows-2.0.0-${GITHUB_RUN_NUMBER}"
-          sha=$(sha256sum "$file" | cut -d ' ' -f1)
-          gh release create "$tag" "$file" --target "$GITHUB_SHA" --latest=false --title "Oolivo PDF para Windows 2.0.0" --notes "Instalador para Windows x64. SHA-256 $sha"
-          cp "$file" Oolivo-PDF-Setup.exe
-          echo "{\"version\":\"2.0.0\",\"sha256\":\"$sha\",\"build\":$GITHUB_RUN_NUMBER}" > update.json
-          if gh release view oolivo-windows >/dev/null 2>&1; then
-            gh release upload oolivo-windows Oolivo-PDF-Setup.exe update.json --clobber
-          else
-            gh release create oolivo-windows Oolivo-PDF-Setup.exe update.json --target "$GITHUB_SHA" --latest=false --title "Oolivo PDF • Windows 10 e 11" --notes "[Baixar Oolivo PDF para Windows](https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/Oolivo-PDF-Setup.exe) • Leitura gratuita. Pro opcional por R$ 19,90 para um computador. Instalador sem assinatura digital."
-          fi
-          gh release download oolivo-windows -p Oolivo-PDF-Setup.exe -D verify
-          echo "$sha  verify/Oolivo-PDF-Setup.exe" | sha256sum -c -
-

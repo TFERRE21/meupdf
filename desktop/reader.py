@@ -139,7 +139,6 @@ def valid(code,token,key=PUBLIC):
 
 import queue, threading, json, urllib.request, re, tempfile
 VERSION='2.0.0'
-CHANNEL='https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/'
 def remote(url,body=None):
     req=urllib.request.Request(url,data=json.dumps(body).encode() if body else None,headers={'User-Agent':'Oolivo-PDF-Windows/'+VERSION,'Content-Type':'application/json','Cache-Control':'no-cache'})
     with urllib.request.urlopen(req,timeout=12) as r:
@@ -147,17 +146,6 @@ def remote(url,body=None):
 def newer(item):
     ver=item['version']
     return bool(re.fullmatch(r'\d+\.\d+\.\d+',ver) and re.fullmatch('[0-9a-f]{64}',item['sha256']) and tuple(map(int,ver.split('.')))>tuple(map(int,VERSION.split('.'))))
-def download(item):
-    path=Path(tempfile.mkdtemp(prefix='Oolivo-'))/'Oolivo-PDF-Setup.exe'
-    digest=hashlib.sha256()
-    with urllib.request.urlopen(CHANNEL+'Oolivo-PDF-Setup.exe',timeout=40) as r,path.open('xb') as out:
-        while chunk:=r.read(262144):
-            if out.tell()+len(chunk)>170000000:raise ValueError()
-            digest.update(chunk);out.write(chunk)
-    if digest.hexdigest()!=item['sha256']:
-        path.unlink();raise ValueError()
-    return path
-
 from study import Study
 class Reader(Study):
     def __init__(self,root):
@@ -574,25 +562,7 @@ class Reader(Study):
             callback(result)
         threading.Thread(target=run,daemon=True).start();poll()
     def update(self,manual=True):
-        if getattr(self,'checking',False):return
-        self.checking=True
-        def finish(path):
-            self.checking=False
-            if not path:mb.showerror('Atualização','Falha no download ou na conferência do arquivo. Tente novamente.');return
-            if mb.askyesno('Oolivo PDF','Download conferido. Fechar o programa e iniciar o instalador?') and self.discard():
-                os.startfile(path);self.r.destroy()
-        def offer(item):
-            self.checking=False
-            if item is None:
-                if manual:mb.showwarning('Atualização','Não foi possível consultar novas versões.')
-                return
-            if item and mb.askyesno('Atualização','Versão '+item['version']+' disponível. Baixar agora?'):
-                self.checking=True;self.task(lambda:download(item),finish)
-            elif manual and not item:mb.showinfo('Oolivo PDF','Você já está na versão '+VERSION+'.')
-        def check():
-            data=remote(CHANNEL+'update.json')
-            return data if newer(data) else {}
-        self.task(check,offer)
+        if manual:webbrowser.open('ms-windows-store://downloadsandupdates')
     def purchase(self,preview=False):
         if self.pro:mb.showinfo('Oolivo Pro','Licença ativa neste computador.\nCódigo '+self.code);return
         d=tk.Toplevel(self.r);self.dialog=d;d.title('Oolivo PDF Pro');d.transient(self.r);d.grab_set();d.configure(bg='white')
@@ -848,5 +818,4 @@ if __name__=='__main__':
     app=Reader(root)
     app.cv.drop_target_register(DND_FILES);app.cv.dnd_bind('<<Drop>>',app.drop)
     if len(sys.argv)>1:root.after(200,lambda:app.open(sys.argv[1]))
-    root.after(3500,lambda:app.update(False))
     root.mainloop()
