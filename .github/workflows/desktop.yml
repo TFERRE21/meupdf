@@ -5,7 +5,9 @@ on:
     paths: ['desktop/**', '.github/workflows/desktop.yml']
 permissions:
   contents: write
-concurrency: oolivo-desktop-${{ github.ref_name }}
+concurrency:
+  group: oolivo-desktop-${{ github.ref_name }}
+  cancel-in-progress: ${{ github.ref_name == 'desktop-study-200' }}
 jobs:
   desktop:
     runs-on: windows-2022
@@ -26,7 +28,7 @@ jobs:
       - run: python test_orders.py
       - run: python test_conversions.py
       - run: python test_desktop.py
-      - run: python test_study.py
+      - run: python -u -X faulthandler test_study.py
       - uses: actions/upload-artifact@v4
         with:
           name: capturas

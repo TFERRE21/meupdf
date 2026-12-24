@@ -187,7 +187,11 @@ class Study:
         def work():
             with tempfile.TemporaryDirectory() as folder:
                 file=Path(folder)/'page.png';im.save(file)
-                return asyncio.run(recognize(file))
+                import ctypes
+                hr=ctypes.windll.ole32.CoInitializeEx(None,0)
+                try:return asyncio.run(asyncio.wait_for(recognize(file),timeout=35))
+                finally:
+                    if hr in (0,1):ctypes.windll.ole32.CoUninitialize()
         def finish(text):
             self.status.config(text='')
             if not text:return mb.showinfo('OCR','Sem texto reconhecido. Verifique o pacote de OCR do idioma no Windows.')

@@ -1,3 +1,4 @@
+import faulthandler;faulthandler.dump_traceback_later(90,exit=True)
 import os,sys,time,ctypes
 
 sys.path.insert(0,os.getcwd())
@@ -59,9 +60,20 @@ r.destroy()
 from study import recognize
 import asyncio
 from pathlib import Path
-from winrt.windows.media.ocr import OcrEngine
-if OcrEngine.try_create_from_user_profile_languages():
-    result=asyncio.run(recognize(Path('leitura.png').resolve()))
-    assert result.strip()
-    print('OCR text recognized',len(result))
-else:print('OCR language unavailable on runner')
+
+import threading
+results=[]
+def test_ocr():
+    import ctypes
+    ctypes.windll.ole32.CoInitializeEx(None,0)
+    from winrt.windows.media.ocr import OcrEngine
+    if OcrEngine.try_create_from_user_profile_languages():
+        result=asyncio.run(recognize(Path('leitura.png').resolve()))
+        assert result.strip()
+        print('OCR text recognized',len(result),flush=True)
+    else:print('OCR language unavailable on runner',flush=True)
+    results.append(True)
+worker=threading.Thread(target=test_ocr,daemon=True)
+worker.start()
+worker.join(35)
+assert results,'OCR thread did not finish'
