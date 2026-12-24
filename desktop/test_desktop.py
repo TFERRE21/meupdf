@@ -27,6 +27,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert CHECKOUT.startswith('https://')
     import unittest.mock as mock
     with mock.patch.object(a,'start_order') as go:a.buy.invoke();go.assert_called_once()
+    assert pages_of('3, 1-2',3)==[2,0,1]
+    assert pages_of('3-1',3)==[2,1,0]
+    assert a.buttons['Texto'][0].find_withtag('lock') and not a.buttons['Mover'][0].find_withtag('lock')
+    assert a.actions[1][0].find_withtag('lock')
+    assert a.actions[2][1]=='Imprimir'
     for f,pw in [(source,''),(protected,'1234')]:
         simpledialog.askstring=lambda *args,**kw:pw
         mb.showerror=lambda *args:(_ for _ in ()).throw(Exception(args))
@@ -51,6 +56,24 @@ with tempfile.TemporaryDirectory() as folder:
         if pw:assert reader.decrypt(pw)
         assert 'Anotado' in reader.pages[0].extract_text() and 'Oolivo' in reader.pages[0].extract_text()
         assert len(reader.pages)==3
+        import win32print,reader
+        with mock.patch.object(win32print,'EnumPrinters',return_value=[(0,'','Teste','')]),mock.patch.object(reader,'send_print') as send:
+            a.print_pdf()
+            def children(w):
+                for child in w.winfo_children():
+                    yield child
+                    yield from children(child)
+            printbtn=next(x for x in children(root) if isinstance(x,tk.Button) and x.cget('text')=='Imprimir')
+            printbtn.invoke()
+            send.assert_called_once_with(a.doc,'Teste',[0,1,2],1)
+        buf=io.BytesIO()
+        export(f,buf,pw,marks,[2,0],0,'nova')
+        part=PdfReader(buf);assert part.decrypt('nova') and len(part.pages)==2 and 'Anotado' in part.pages[1].extract_text()
+        buf=io.BytesIO();export(f,buf,pw,marks,[0],90)
+        rotated=PdfReader(buf)
+        if pw:rotated.decrypt(pw)
+        assert rotated.pages[0].rotation==90
+        a.marks=marks;temp=a.output_doc();im=render_output(temp,0);assert im.width>0;temp.close();a.marks={}
         a.doc.close();a.doc=None
     import reader
     a.order=Path(folder)/'order';a.receipt=Path(folder)/'receipt'
@@ -59,12 +82,12 @@ with tempfile.TemporaryDirectory() as folder:
         api.side_effect=[dict(order='cs_live_example',url='https://checkout.stripe.com/c/pay/example'),dict(active=True,device=a.code)]
         a.buy_now()
         show.assert_called_once_with('https://checkout.stripe.com/c/pay/example')
-        assert a.pro and a.recover()
+        assert a.pro and a.recover() and not a.buttons['Texto'][0].find_withtag('lock') and not a.actions[1][0].find_withtag('lock')
         api.side_effect=[dict(ended=True)]
         a.verify_order()
         assert not a.pro and not a.recover()
     root.destroy()
-assert newer({'version':'1.3.1','sha256':'0'*64})
+assert newer({'version':'1.4.1','sha256':'0'*64})
 assert not newer({'version':'1.2.0','sha256':'0'*64})
 assert not newer({'version':'2.0.0','sha256':'x'})
 print('Desktop tests OK')

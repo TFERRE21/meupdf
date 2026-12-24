@@ -12,7 +12,61 @@ BLUE='#215adc'
 BG='#e4e9f1'
 RED='#de354f'
 
-def export(src,dst,password,marks):
+
+def pages_of(spec,total):
+    if not spec.strip():return list(range(total))
+    result=[]
+    for part in spec.split(','):
+        m=re.fullmatch(r'\s*(\d+)(?:\s*-\s*(\d+))?\s*',part)
+        if not m:raise ValueError('Use números e intervalos, como 1, 3-5.')
+        a=int(m[1]);b=int(m[2] or a)
+        if min(a,b)<1 or max(a,b)>total:raise ValueError(f'Escolha páginas de 1 a {total}.')
+        step=1 if b>=a else -1
+        result.extend(range(a-1,b-1+step,step))
+        if len(result)>max(5000,total):raise ValueError('Muitas páginas.')
+    return result
+
+def render_output(doc,index):
+    page=doc[index]
+    try:
+        w,h=page.get_size()
+        bm=page.render(scale=min(3.0,math.sqrt(16000000/(w*h)),7200/max(w,h)))
+        try:return bm.to_pil().convert('RGB')
+        finally:bm.close()
+    finally:page.close()
+
+def send_print(doc,name,pages,copies):
+    import ctypes as ct
+    from ctypes import wintypes as wt
+    from PIL import ImageWin
+    g=ct.windll.gdi32
+    class Info(ct.Structure):
+        _fields_=[('cbSize',ct.c_int),('doc',wt.LPCWSTR),('output',wt.LPCWSTR),('datatype',wt.LPCWSTR),('flags',wt.DWORD)]
+    g.CreateDCW.restype=wt.HDC
+    handle=g.CreateDCW('WINSPOOL',name,None,None)
+    if not handle:raise OSError('Não foi possível acessar a impressora.')
+    dc=wt.HDC(handle);started=False
+    try:
+        w,h=g.GetDeviceCaps(dc,8),g.GetDeviceCaps(dc,10)
+        info=Info(ct.sizeof(Info),'Oolivo PDF',None,None,0)
+        if g.StartDocW(dc,ct.byref(info))<=0:raise OSError('Impressão cancelada ou impressora indisponível.')
+        started=True
+        for _ in range(copies):
+            for i in pages:
+                im=render_output(doc,i)
+                if (im.width>im.height)!=(w>h):im=im.transpose(Image.Transpose.ROTATE_90)
+                fit=min(w/im.width,h/im.height)
+                x,y=int((w-fit*im.width)/2),int((h-fit*im.height)/2)
+                if g.StartPage(dc)<=0:raise OSError('Falha ao iniciar página.')
+                ImageWin.Dib(im).draw(handle,(x,y,w-x,h-y))
+                if g.EndPage(dc)<=0:raise OSError('Falha ao enviar página.')
+        if g.EndDoc(dc)<=0:raise OSError('Falha ao concluir impressão.')
+        started=False
+    finally:
+        if started:g.AbortDoc(dc)
+        g.DeleteDC(dc)
+
+def export(src,dst,password,marks,indices=None,turn=0,new_password=None):
     r=PdfReader(src)
     if r.is_encrypted and not r.decrypt(password): raise ValueError('Senha inválida')
     w=PdfWriter(clone_from=r)
@@ -49,7 +103,16 @@ def export(src,dst,password,marks):
             c.restoreState()
         c.showPage(); c.save();buf.seek(0)
         page.merge_translated_page(PdfReader(buf).pages[0],float(box.left),float(box.bottom))
-    if r.is_encrypted:w.encrypt(password,algorithm='AES-256')
+    if indices is not None:
+        if turn:
+            for i in set(indices):w.pages[i].rotate(turn)
+        else:
+            part=PdfWriter()
+            for i in indices:part.add_page(w.pages[i])
+            w=part
+    if new_password or r.is_encrypted:w.encrypt(new_password or password,algorithm='AES-256')
+    if isinstance(dst,io.BytesIO):
+        w.write(dst);return
     with open(dst,'xb') as f:
         try:w.write(f)
         except Exception:
@@ -75,7 +138,7 @@ def valid(code,token,key=PUBLIC):
 
 
 import queue, threading, json, urllib.request, re, tempfile
-VERSION='1.3.0'
+VERSION='1.4.0'
 CHANNEL='https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/'
 def remote(url,body=None):
     req=urllib.request.Request(url,data=json.dumps(body).encode() if body else None,headers={'User-Agent':'Oolivo-PDF-Windows/'+VERSION,'Content-Type':'application/json','Cache-Control':'no-cache'})
@@ -121,7 +184,7 @@ class Reader:
         self.mk=button
         self.buy=button(self.top,'♛  Comprar Pro • R$ 19,90' if not self.pro else '✓  Pro ativo',self.buy_now,INK,'white','right')
         self.actions=[]
-        for label,short,glyph,cmd in [('Abrir PDF','Abrir','\ue8e5',self.open),('Salvar cópia','Salvar','\ue74e',self.save),('Buscar','Buscar','\ue721',self.findtext),('Copiar','Copiar','\ue8c8',self.copy),('Ler em voz alta','Voz','\ue767',self.speak),('Tela cheia','F11','\ue740',self.toggle)]:
+        for label,short,glyph,cmd in [('Abrir PDF','Abrir','\ue8e5',self.open),('Salvar cópia','Salvar','\ue74e',self.save),('Imprimir','Imprimir','\ue749',self.print_pdf),('Buscar','Buscar','\ue721',self.findtext),('Copiar','Copiar','\ue8c8',self.copy),('Ler em voz alta','Voz','\ue767',self.speak),('Tela cheia','F11','\ue740',self.toggle),('Mais','Mais','\ue712',self.more)]:
             c=tk.Canvas(self.top,height=38,highlightthickness=0,bg='white',cursor='hand2');c.pack(side='left',padx=1)
             self.actions.append((c,label,short,glyph,cmd))
             c.bind('<Button-1>',lambda e,f=cmd:f())
@@ -143,11 +206,13 @@ class Reader:
         button(p,'Atualizar',self.update,'white',BLUE,'right')
         button(p,'☰',self.collapse,'white',BLUE,'right')
         self.status=tk.Label(p,bg='white',fg=BLUE);self.status.pack(side='right',padx=4)
-        self.rail=tk.Frame(root,bg='white',padx=11,pady=6)
+        self.rail=tk.Frame(root,bg='white',padx=11,pady=3)
         self.rail.pack(side='left',fill='y',pady=1,padx=(0,1))
         def title(s):
             tk.Label(self.rail,text=s,bg='white',fg=INK,font=('Segoe UI',10,'bold')).pack(anchor='w',pady=(5,4))
-        title('Ferramentas')
+        heading=tk.Frame(self.rail,bg='white');heading.pack(fill='x',pady=3)
+        tk.Label(heading,text='Ferramentas',bg='white',fg=INK,font=('Segoe UI',10,'bold')).pack(side='left')
+        self.plan=tk.Label(heading,text='PRO' if self.pro else 'FREE',fg=BLUE,bg='#e7efff',font=('Segoe UI',9,'bold'),padx=6);self.plan.pack(side='right')
         tile=tk.Frame(self.rail,bg='white');tile.pack()
         for j,(m,symbol) in enumerate(zip(['Mover','Texto','Grifar','Caneta','Sublinhar','Seta','Retângulo','Elipse','Riscar','Borracha'],['\ue7c2','\ue8d2','\ue7e6','\ue70f','\ue8dc','\ue8a7','\ue739','\uecca','\uede0','\ue75c'])):
             b=tk.Canvas(tile,width=91,height=54,highlightthickness=0,bg='white',cursor='hand2')
@@ -178,22 +243,129 @@ class Reader:
         cv=self.cv;cv.bind('<Configure>',self.resize);cv.bind('<MouseWheel>',self.wheel)
         cv.bind('<Button-1>',self.down);cv.bind('<B1-Motion>',self.move);cv.bind('<ButtonRelease-1>',self.up)
         cv.bind('<Double-Button-1>',lambda e:self.open() if not self.doc else None)
-        for k,f in [('Control-y',self.redo),('Control-f',self.findtext),('Control-o',self.open),('Control-s',self.save),('Control-z',self.undo),('F11',self.toggle),('Escape',lambda:self.toggle() if self.full else self.setmode('Mover')),('Next',lambda:self.go(self.current()+1)),('Prior',lambda:self.go(self.current()-1)),('Down',lambda:self.ys('scroll',1,'units')),('Up',lambda:self.ys('scroll',-1,'units'))]:
+        for k,f in [('Control-p',self.print_pdf),('Control-g',self.goto_page),('Control-y',self.redo),('Control-f',self.findtext),('Control-o',self.open),('Control-s',self.save),('Control-z',self.undo),('F11',self.toggle),('Escape',lambda:self.toggle() if self.full else self.setmode('Mover')),('Next',lambda:self.go(self.current()+1)),('Prior',lambda:self.go(self.current()-1)),('Down',lambda:self.ys('scroll',1,'units')),('Up',lambda:self.ys('scroll',-1,'units'))]:
             root.bind('<'+k+'>',lambda e,fn=f:fn())
         root.protocol('WM_DELETE_WINDOW',self.close);self.setmode('Mover');self.voice=None
     def roundbox(self,c,x,y,a,b,r,color,border='',tag='shape'):
         c.create_polygon(x+r,y,a-r,y,a,y,a,y+r,a,b-r,a,b,a-r,b,x+r,b,x,b,x,b-r,x,y+r,x,y,smooth=True,splinesteps=25,fill=color,outline=border,tags=tag)
+    def lock(self,c,x,y):
+        c.create_oval(x-9,y-9,x+9,y+9,fill='#ffedba',outline='',tags='lock')
+        c.create_arc(x-3,y-6,x+3,y+2,start=0,extent=180,style='arc',width=2,outline='#784403',tags='lock')
+        c.create_rectangle(x-4,y-1,x+4,y+5,fill='#784403',outline='',tags='lock')
+    def refresh_plan(self):
+        self.plan.config(text='PRO' if self.pro else 'FREE',bg='#d8f7ed' if self.pro else '#e7efff',fg='#006b50' if self.pro else BLUE)
+        self.setmode('Mover')
+        self.topsize(self.top)
+        if not self.doc:self.build()
+    def more(self):
+        menu=tk.Menu(self.r,tearoff=False,font=('Segoe UI',11))
+        menu.add_command(label='Imprimir original     Ctrl+P',command=self.print_pdf)
+        menu.add_command(label='Detalhes do PDF',command=self.details)
+        menu.add_command(label='Ir para a página     Ctrl+G',command=self.goto_page)
+        menu.add_separator()
+        for label,op in [('Extrair ou reordenar páginas','extract'),('Girar páginas','rotate'),('Exportar página em PNG','png'),('Criar PDF com senha','password')]:
+            menu.add_command(label=label+('     • PRO' if not self.pro else ''),command=lambda op=op:self.extra(op))
+        menu.add_separator()
+        menu.add_command(label='Licença e suporte',command=self.purchase)
+        menu.add_command(label='Verificar atualização',command=self.update)
+        menu.tk_popup(self.r.winfo_pointerx(),self.r.winfo_pointery())
+    def goto_page(self):
+        if not self.doc:return
+        n=simpledialog.askinteger('Ir para a página',f'Página de 1 a {len(self.doc)}',minvalue=1,maxvalue=len(self.doc))
+        if n:self.go(n-1)
+    def details(self):
+        if not self.doc:return
+        w,h=self.sizes[self.current()]
+        mb.showinfo('Detalhes do PDF',f'{Path(self.path).name}\n\n{len(self.doc)} página(s)  •  {os.path.getsize(self.path)/1048576:.2f} MB\nPágina atual: {w*25.4/72:.0f} × {h*25.4/72:.0f} mm\nAnotações na sessão: {sum(map(len,self.marks.values()))}')
+    def extra(self,op):
+        if not self.pro:
+            self.purchase()
+            if not self.pro:return
+        if not self.doc:mb.showinfo('Oolivo PDF','Abra um documento primeiro.');return
+        indices=None;turn=0;pw=None
+        if op in ('extract','rotate'):
+            spec=simpledialog.askstring('Organizar páginas','Páginas ou intervalos. Exemplo: 3, 1, 5-8.\nDeixe em branco para todas.',initialvalue=str(self.current()+1))
+            if spec is None:return
+            try:indices=pages_of(spec,len(self.doc))
+            except ValueError as e:mb.showerror('Páginas',str(e));return
+            if op=='rotate':
+                turn=simpledialog.askinteger('Girar','Graus no sentido horário (90, 180 ou 270)',initialvalue=90)
+                if turn not in (90,180,270):return
+        elif op=='password':
+            pw=simpledialog.askstring('Proteger cópia','Nova senha para abrir a cópia',show='*')
+            if not pw:return
+            if simpledialog.askstring('Confirmar','Repita a nova senha',show='*')!=pw:mb.showerror('Senha','As senhas não coincidem.');return
+        elif self.password and not mb.askyesno('Exportar imagem','A imagem PNG ficará sem proteção por senha. Continuar?'):return
+        ext='.png' if op=='png' else '.pdf'
+        path=fd.asksaveasfilename(initialfile=Path(self.path).stem+' - cópia'+ext,defaultextension=ext,filetypes=[(ext.upper(),'*'+ext)],confirmoverwrite=False)
+        if not path:return
+        try:
+            if op=='png':
+                doc=self.output_doc()
+                try:im=render_output(doc,self.current())
+                finally:doc.close()
+                with open(path,'xb') as f:im.save(f,'PNG')
+            else:export(self.path,path,self.password,self.marks,indices,turn,pw)
+            mb.showinfo('Oolivo PDF','Arquivo criado em\n'+path)
+        except FileExistsError:mb.showerror('Arquivo existente','Escolha um nome novo.')
+        except Exception as e:mb.showerror('Exportação',str(e))
+    def output_doc(self):
+        buf=io.BytesIO();export(self.path,buf,self.password,self.marks)
+        return pdf.PdfDocument(buf.getvalue(),password=self.password or None)
+    def print_pdf(self):
+        if not self.doc:mb.showinfo('Imprimir','Abra um PDF primeiro.');return
+        import win32print
+        try:
+            names=[p[2] for p in win32print.EnumPrinters(6)]
+            try:default=win32print.GetDefaultPrinter()
+            except Exception:default=''
+        except Exception:names=[]
+        if not names:mb.showinfo('Imprimir','Nenhuma impressora encontrada. Confira as impressoras nas configurações do Windows.');return
+        d=tk.Toplevel(self.r);d.title('Imprimir • Oolivo PDF');d.transient(self.r);d.grab_set()
+        panel=tk.Frame(d,padx=24,pady=18,bg='white');panel.pack()
+        def label(t):tk.Label(panel,text=t,bg='white',fg=INK,wraplength=380,justify='left').pack(anchor='w',pady=(9,4))
+        label('Impressora')
+        dest=ttk.Combobox(panel,values=names,width=44,state='readonly');dest.set(default if default in names else names[0]);dest.pack(fill='x')
+        label(f'Páginas (1 a {len(self.doc)}) • vazio para todas')
+        spec=ttk.Entry(panel);spec.pack(fill='x')
+        def choose(s):spec.delete(0,'end');spec.insert(0,s)
+        row=tk.Frame(panel,bg='white');row.pack(anchor='w')
+        self.mk(row,'Todas',lambda:choose(''));self.mk(row,'Atual',lambda:choose(str(self.current()+1)))
+        label('Exemplo de intervalo: 1, 3-5   •   Ajuste automático ao papel')
+        label('Cópias')
+        copies=ttk.Spinbox(panel,from_=1,to=99,width=6);copies.set('1');copies.pack(anchor='w')
+        annotated=tk.BooleanVar(value=self.pro and any(self.marks.values()))
+        if self.pro:tk.Checkbutton(panel,text='Incluir anotações desta sessão',variable=annotated,bg='white').pack(anchor='w')
+        else:label('Free • imprime o original. Anotações da prévia ficam fora da impressão.')
+        def submit():
+            try:
+                ids=pages_of(spec.get(),len(self.doc));count=int(copies.get())
+                if not 1<=count<=99:raise ValueError('Escolha de 1 a 99 cópias.')
+                if len(ids)*count>50 and not mb.askyesno('Confirmar impressão',f'Enviar {len(ids)*count} páginas?',parent=d):return
+                include=self.pro and annotated.get()
+                doc=self.output_doc() if include else self.doc
+                try:send_print(doc,dest.get(),ids,count)
+                finally:
+                    if include:doc.close()
+                d.destroy();self.status.config(text='Enviado à impressora')
+            except Exception as e:mb.showerror('Imprimir',str(e),parent=d)
+        row=tk.Frame(panel,bg='white');row.pack(anchor='e',pady=10)
+        self.mk(row,'Cancelar',d.destroy);self.mk(row,'Imprimir',submit,BLUE,'white')
     def topsize(self,event):
         import tkinter.font as tf
-        small=event.width<1110
+        width=event.winfo_width() if hasattr(event,'winfo_width') else event.width
+        small=width<1330
         face=tf.Font(family='Segoe UI',size=-14,weight='bold')
         for i,(c,label,short,glyph,cmd) in enumerate(self.actions):
             t=short if small else label
-            if event.width<960 and i>0:t=''
-            w=face.measure(t)+43;c.config(width=w);c.delete('all')
+            if width<1120 and label not in ('Abrir PDF','Imprimir','Mais'):t=''
+            if width<940 and label=='Abrir PDF':t=''
+            locked=label=='Salvar cópia' and not self.pro
+            w=face.measure(t)+43+(15 if locked else 0);c.config(width=w);c.delete('all')
             if not i:self.roundbox(c,0,0,w,38,8,BLUE)
             color=INK if i else 'white'
             c.create_text(19,19,text=glyph,fill=color,font=('Segoe MDL2 Assets',-17))
+            if locked:self.lock(c,w-11,18)
             c.create_text(34,19,text=t,anchor='w',fill=color,font=('Segoe UI',-14,'bold'))
     def stroke(self,n):
         self.pen=n
@@ -207,7 +379,7 @@ class Reader:
         else:mb.showinfo('Oolivo PDF','Selecione um arquivo PDF.')
     def welcome(self,W,H):
         c=self.cv;c.delete('all');c.config(bg='#eaf2ff',scrollregion=(0,0,W,H))
-        x=W/2;pad=max(18,(W-min(W*.86,960))/2);end=H-112;mid=(end+24)/2
+        x=W/2;pad=max(18,(W-min(W*.86,960))/2);end=H-102;mid=(end+24)/2
         self.roundbox(c,pad,25,W-pad,end,22,'#fcfdff','#6898f9')
         c.itemconfig('shape',dash=(6,5))
         y=mid-74
@@ -220,8 +392,8 @@ class Reader:
         else:mid-=38
         c.create_text(x,mid+19,text='Abra seu PDF',font=('Segoe UI',-38,'bold'),fill=INK)
         c.create_text(x,mid+60,text='Arraste um arquivo aqui ou selecione no computador',font=('Segoe UI',-16),fill='#425477')
-        self.roundbox(c,x-162,mid+91,x+52,mid+137,9,BLUE,tag='open')
-        c.create_text(x-136,mid+114,text='\ue8e5',font=('Segoe MDL2 Assets',-18),fill='white',tags='open')
+        self.roundbox(c,x-162,mid+91,x+52,mid+130,9,BLUE,tag='open')
+        c.create_text(x-136,mid+110,text='\ue8e5',font=('Segoe MDL2 Assets',-18),fill='white',tags='open')
         c.create_text(x-43,mid+114,text='Escolher arquivo',font=('Segoe UI',-16,'bold'),fill='white',tags='open')
         c.create_text(x+118,mid+114,text='Ctrl  +  O',font=('Segoe UI',-15,'bold'),fill='#4c6086',tags='open')
         self.roundbox(c,pad,end+18,W-pad,H-18,13,'#dfebff','#bfd7ff')
@@ -273,7 +445,7 @@ class Reader:
         data=json.dumps([self.code,int(time.time())]).encode()
         self.receipt.write_bytes(win32crypt.CryptProtectData(data,'Oolivo PDF',None,None,None,1))
         first=not self.pro
-        self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.status.config(text='Pro ativo')
+        self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.refresh_plan();self.status.config(text='Pro ativo')
         if getattr(self,'dialog',None) and self.dialog.winfo_exists():self.dialog.destroy()
         if not self.doc:self.build()
         if first:mb.showinfo('Oolivo PDF Pro','Pagamento confirmado. Seu editor Pro está liberado neste computador.')
@@ -298,7 +470,7 @@ class Reader:
             if data and data.get('ended'):
                 self.order.unlink(missing_ok=True);self.receipt.unlink(missing_ok=True)
                 if not self.manual:
-                    self.pro=False;self.buy.config(text='Comprar Pro • R$ 19,90');self.badge.config(text='Ative para salvar');self.build()
+                    self.pro=False;self.buy.config(text='Comprar Pro • R$ 19,90');self.badge.config(text='Ative para salvar');self.demo=False;self.refresh_plan()
                 return
             if n>0:self.r.after(6000,lambda:self.verify_order(n-1))
             else:self.status.config(text='Clique em Pro para verificar')
@@ -378,7 +550,7 @@ class Reader:
             if not valid(self.code,token):mb.showerror('Ativação','Confira a licença e o código do computador.',parent=d);return
             try:self.lic.parent.mkdir(parents=True,exist_ok=True);self.lic.write_text(token)
             except OSError:mb.showerror('Licença','Não foi possível salvar a licença.',parent=d);return
-            self.manual=True;self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.status.config(text='Pro ativo');d.destroy();self.build()
+            self.manual=True;self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.refresh_plan();self.status.config(text='Pro ativo');d.destroy();self.build()
         line('Ativar licença',activate,INK)
         if preview:line('Testar edição sem salvar',lambda:(setattr(self,'demo',True),self.badge.config(text='Prévia • ative para salvar'),d.destroy()),'#eef4ff',BLUE)
         self.r.wait_window(d)
@@ -487,7 +659,14 @@ class Reader:
         self.mode=m;self.drag=None;self.cv.config(cursor='hand2' if m=='Mover' else 'crosshair')
         for name,(b,symbol) in self.buttons.items():
             b.delete('all');self.roundbox(b,1,1,90,53,8,'#d6e7ff' if name==m else '#fafcff','#94b9fd' if name==m else '#ced9ee')
-            b.create_text(45,17,text=symbol,font=('Segoe MDL2 Assets',-18),fill=INK)
+            if name=='Mover':
+                b.create_line(36,17,54,17,arrow='both',arrowshape=(4,5,2),width=2,fill=INK)
+                b.create_line(45,8,45,26,arrow='both',arrowshape=(4,5,2),width=2,fill=INK)
+            elif name=='Seta':b.create_line(37,25,53,9,arrow='last',width=2,fill=INK)
+            elif name=='Texto':b.create_text(45,17,text='T',font=('Georgia',-20,'bold'),fill=INK)
+            elif name=='Borracha':b.create_polygon(35,19,47,7,55,15,44,26,41,26,fill='',outline=INK,width=2)
+            else:b.create_text(45,17,text=symbol,font=('Segoe MDL2 Assets',-18),fill=INK)
+            if not self.pro and name!='Mover':self.lock(b,77,13)
             b.create_text(45,39,text=name,font=('Segoe UI',-13,'bold'),fill=INK)
     def geom(self,i):return self.layout[0 if self.single else i][1:]
     def draw(self,i):
@@ -564,10 +743,10 @@ class Reader:
                 self.voice=win32com.client.Dispatch('SAPI.SpVoice');self.voice.Speak(value,17)
             except Exception:mb.showerror('Leitura','Voz do Windows indisponível.')
     def save(self):
-        if not self.doc:return
         if not self.pro:
             self.purchase()
             if not self.pro:return
+        if not self.doc:return
         path=fd.asksaveasfilename(initialfile=Path(self.path).stem+' - anotado.pdf',defaultextension='.pdf',filetypes=[('Documento PDF','*.pdf')],confirmoverwrite=False)
         if not path:return
         if os.path.exists(path):mb.showinfo('Escolha outro nome','Use um novo nome para preservar os arquivos existentes.');return
