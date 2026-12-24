@@ -18,3 +18,14 @@ with patch('stripe.checkout.Session.retrieve',return_value=s):
     charge['amount_refunded']=1990
     assert not check()
 print('Payment validation OK')
+import stripe
+with patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as create:
+    create.return_value=MagicMock(id='cs_live_example',url='https://checkout.stripe.com/c/pay/example')
+    r=client.post('/oolivo/checkout',json={'device':code,'amount':2})
+    assert r.status_code==200 and r.json['order']=='cs_live_example'
+    fields=create.call_args.kwargs
+    assert fields['mode']=='payment' and fields['line_items'][0]['price_data']['unit_amount']==1990
+    assert fields['client_reference_id']==code
+    assert client.post('/oolivo/checkout',json={'device':'invalid'}).status_code==400
+    assert create.call_count==1
+assert client.get('/oolivo/').status_code==200

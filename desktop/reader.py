@@ -75,7 +75,7 @@ def valid(code,token,key=PUBLIC):
 
 
 import queue, threading, json, urllib.request, re, tempfile
-VERSION='1.2.0'
+VERSION='1.2.1'
 CHANNEL='https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/'
 def remote(url,body=None):
     req=urllib.request.Request(url,data=json.dumps(body).encode() if body else None,headers={'User-Agent':'Oolivo-PDF-Windows/'+VERSION,'Content-Type':'application/json','Cache-Control':'no-cache'})
@@ -116,7 +116,7 @@ class Reader:
             b=tk.Button(p,text=label,command=cmd,bg=color,fg=fg,activebackground='#dce8ff',activeforeground=INK,relief='flat',cursor='hand2',padx=10,pady=6,bd=0,font=('Segoe UI',10,'bold'))
             b.pack(side=side,padx=2);return b
         self.mk=button
-        self.buy=button(self.top,'PRO   •   R$ 19,90' if not self.pro else '✓  Pro ativo',self.purchase,'#ffdc87',INK,'right')
+        self.buy=button(self.top,'Comprar Pro • R$ 19,90' if not self.pro else '✓  Pro ativo',self.buy_now,'#ffdc87',INK,'right')
         button(self.top,'＋  Abrir',self.open,BLUE,'white')
         button(self.top,'Salvar cópia',self.save,'#293e61','white')
         button(self.top,'Buscar',self.findtext,'#293e61','white')
@@ -195,14 +195,19 @@ class Reader:
             if term.casefold() in value.casefold():
                 self.go(i);self.status.config(text='Encontrado • pág. '+str(i+1));return
         mb.showinfo('Pesquisa','Texto não localizado.')
+    def buy_now(self):
+        if self.pro or not CHECKOUT:return self.purchase()
+        self.start_order()
     def paid(self,result):
         if not result or result.get('active') is not True or result.get('device')!=self.code:return False
         import win32crypt, time
         self.receipt.parent.mkdir(parents=True,exist_ok=True)
         data=json.dumps([self.code,int(time.time())]).encode()
         self.receipt.write_bytes(win32crypt.CryptProtectData(data,'Oolivo PDF',None,None,None,1))
+        first=not self.pro
         self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.status.config(text='Pro ativo')
         if getattr(self,'dialog',None) and self.dialog.winfo_exists():self.dialog.destroy()
+        if first:mb.showinfo('Oolivo PDF Pro','Pagamento confirmado. Seu editor Pro está liberado neste computador.')
         return True
     def recover(self):
         import time, win32crypt
@@ -212,11 +217,14 @@ class Reader:
         except Exception:return False
     def verify_order(self,n=0):
         if not self.order.exists() or getattr(self,'busyorder',False):return
-        self.busyorder=True
+        self.busyorder=True;pending=self.order.read_text()
         def work():
-            return remote(CHECKOUT+'/status',{'device':self.code,'order':self.order.read_text()})
+            return remote(CHECKOUT+'/status',{'device':self.code,'order':pending})
         def cb(data):
             self.busyorder=False
+            if not self.order.exists() or pending!=self.order.read_text():
+                if self.order.exists():self.verify_order(n)
+                return
             if self.paid(data):return
             if data and data.get('ended'):
                 self.order.unlink(missing_ok=True);self.receipt.unlink(missing_ok=True)
@@ -224,19 +232,23 @@ class Reader:
                     self.pro=False;self.buy.config(text='PRO   •   R$ 19,90');self.badge.config(text='Ative para salvar')
                 return
             if n>0:self.r.after(6000,lambda:self.verify_order(n-1))
+            else:self.status.config(text='Clique em Pro para verificar')
         self.task(work,cb)
     def start_order(self):
         if getattr(self,'buying',False):return
-        self.buying=True
+        self.buying=True;self.status.config(text='Abrindo pagamento…')
         def work():
             return remote(CHECKOUT+'/checkout',{'device':self.code,'order':self.order.read_text() if self.order.exists() else ''})
         def cb(data):
-            self.buying=False
+            self.buying=False;self.status.config(text='')
             if self.paid(data):return
             if not data or not data.get('url','').startswith('https://checkout.stripe.com/') or not re.fullmatch('cs_live_[A-Za-z0-9_]+',data.get('order','')):
                 mb.showinfo('Compra','Pagamento online indisponível. Solicite a licença por e-mail.');return
             self.order.parent.mkdir(parents=True,exist_ok=True);self.order.write_text(data['order'])
-            webbrowser.open(data['url']);self.verify_order(120)
+            self.status.config(text='Aguardando pagamento')
+            if not webbrowser.open(data['url']):
+                self.r.clipboard_clear();self.r.clipboard_append(data['url']);mb.showinfo('Pagamento','O link da Stripe foi copiado. Cole no navegador.')
+            self.verify_order(120)
         self.task(work,cb)
     def task(self,work,callback):
         q=queue.Queue()
@@ -270,7 +282,7 @@ class Reader:
         self.task(check,offer)
     def purchase(self,preview=False):
         if self.pro:mb.showinfo('Oolivo Pro','Licença ativa neste computador.\nCódigo '+self.code);return
-        d=tk.Toplevel(self.r);d.title('Oolivo PDF Pro');d.transient(self.r);d.grab_set();d.configure(bg='white')
+        d=tk.Toplevel(self.r);self.dialog=d;d.title('Oolivo PDF Pro');d.transient(self.r);d.grab_set();d.configure(bg='white')
         head=tk.Frame(d,bg=INK,padx=24,pady=16);head.pack(fill='x')
         tk.Label(head,text='OOLIVO     /     WINDOWS',bg=INK,fg='#9ecaff',font=('Segoe UI',9,'bold')).pack(anchor='w')
         tk.Label(head,text='Editor Pro    •    R$ 19,90',bg=INK,fg='white',font=('Segoe UI',19,'bold')).pack(anchor='w')
@@ -288,7 +300,7 @@ class Reader:
             tk.Button(panel,text=text,command=cmd,bg=bg,fg=fg,relief='flat',cursor='hand2',pady=7,font=('Segoe UI',10,'bold')).pack(fill='x',pady=3)
         if CHECKOUT:
             line('Comprar com Stripe  ↗',self.start_order)
-        line('Solicitar licença por e-mail',contact,'#e9efff',BLUE)
+        line('Suporte e licença por e-mail',contact,'#e9efff',BLUE)
         label(SUPPORT+'   •   Informe o código acima.')
         label('Já comprou? Cole sua licença aqui.')
         box=tk.Entry(panel,width=45,bg='#f2f5fb',relief='flat');box.pack(fill='x',ipady=6)
@@ -297,7 +309,7 @@ class Reader:
             if not valid(self.code,token):mb.showerror('Ativação','Confira a licença e o código do computador.',parent=d);return
             try:self.lic.parent.mkdir(parents=True,exist_ok=True);self.lic.write_text(token)
             except OSError:mb.showerror('Licença','Não foi possível salvar a licença.',parent=d);return
-            self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.status.config(text='Pro ativo');d.destroy()
+            self.manual=True;self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.status.config(text='Pro ativo');d.destroy()
         line('Ativar licença',activate,INK)
         if preview:line('Testar edição sem salvar',lambda:(setattr(self,'demo',True),self.badge.config(text='Prévia • ative para salvar'),d.destroy()),'#eef4ff',BLUE)
         self.r.wait_window(d)

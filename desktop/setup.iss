@@ -1,14 +1,14 @@
 [Setup]
 AppId=OolivoPDFDesktop
 AppName=Oolivo PDF
-AppVersion=1.2.0
+AppVersion=1.2.1
 AppPublisher=Oolivo Tecnologia
 DefaultDirName={localappdata}\Programs\Oolivo PDF
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 OutputDir=out
-OutputBaseFilename=Oolivo-PDF-Setup-1.2.0
+OutputBaseFilename=Oolivo-PDF-Setup-1.2.1
 SetupIconFile=oolivo.ico
 UninstallDisplayIcon={app}\OolivoPDF.exe
 WizardStyle=modern

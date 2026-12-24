@@ -29,7 +29,7 @@ jobs:
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Q setup.iss
           if ($LASTEXITCODE) { throw "Setup failed" }
-          $p = Start-Process ".\out\Oolivo-PDF-Setup-1.2.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          $p = Start-Process ".\out\Oolivo-PDF-Setup-1.2.1.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode) { throw "Install failed" }
           $app = Start-Process "$env:LOCALAPPDATA\Programs\Oolivo PDF\OolivoPDF.exe" -PassThru
           Start-Sleep 6
@@ -45,18 +45,19 @@ jobs:
           if-no-files-found: error
 
       - name: Publish Windows downloads
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -eu
           cd out
-          file=Oolivo-PDF-Setup-1.2.0.exe
-          tag="windows-1.2.0-${GITHUB_RUN_NUMBER}"
+          file=Oolivo-PDF-Setup-1.2.1.exe
+          tag="windows-1.2.1-${GITHUB_RUN_NUMBER}"
           sha=$(sha256sum "$file" | cut -d ' ' -f1)
-          gh release create "$tag" "$file" --target "$GITHUB_SHA" --latest=false --title "Oolivo PDF para Windows 1.2.0" --notes "Instalador para Windows x64. SHA-256 $sha"
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" --latest=false --title "Oolivo PDF para Windows 1.2.1" --notes "Instalador para Windows x64. SHA-256 $sha"
           cp "$file" Oolivo-PDF-Setup.exe
-          echo "{\"version\":\"1.2.0\",\"sha256\":\"$sha\",\"build\":$GITHUB_RUN_NUMBER}" > update.json
+          echo "{\"version\":\"1.2.1\",\"sha256\":\"$sha\",\"build\":$GITHUB_RUN_NUMBER}" > update.json
           if gh release view oolivo-windows >/dev/null 2>&1; then
             gh release upload oolivo-windows Oolivo-PDF-Setup.exe update.json --clobber
           else

@@ -46,6 +46,17 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'Anotado' in reader.pages[0].extract_text() and 'Oolivo' in reader.pages[0].extract_text()
         assert len(reader.pages)==3
         a.doc.close();a.doc=None
+    import reader
+    a.order=Path(folder)/'order';a.receipt=Path(folder)/'receipt'
+    a.task=lambda work,cb:cb(work())
+    with mock.patch.object(reader,'CHECKOUT','https://example.invalid'),mock.patch.object(reader,'remote') as api,mock.patch.object(webbrowser,'open',return_value=True) as show,mock.patch.object(mb,'showinfo'):
+        api.side_effect=[dict(order='cs_live_example',url='https://checkout.stripe.com/c/pay/example'),dict(active=True,device=a.code)]
+        a.buy_now()
+        show.assert_called_once_with('https://checkout.stripe.com/c/pay/example')
+        assert a.pro and a.recover()
+        api.side_effect=[dict(ended=True)]
+        a.verify_order()
+        assert not a.pro and not a.recover()
     root.destroy()
 assert newer({'version':'1.3.0','sha256':'0'*64})
 assert not newer({'version':'1.2.0','sha256':'0'*64})
