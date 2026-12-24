@@ -1,0 +1,32 @@
+name: Oolivo checkout smoke
+on:
+  push:
+    branches: [desktop-windows-1]
+    paths: ['.github/workflows/oolivo-check.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json,secrets,urllib.request,urllib.error,time
+          base='https://rotabr.vps11710.panel.icontainer.work/oolivo/'
+          code=secrets.token_hex(8).upper()
+          for i in range(8):
+              try:
+                  with urllib.request.urlopen(base,timeout=12) as r:
+                      if 'Oolivo PDF' in r.read().decode():break
+              except Exception as e: print(type(e).__name__,getattr(e,'code',''))
+              time.sleep(10)
+          def post(op,**fields):
+              req=urllib.request.Request(base+op,data=json.dumps(dict(device=code,**fields)).encode(),headers={'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r:return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print('HTTP',e.code);raise
+          s=post('checkout')
+          assert s['url'].startswith('https://checkout.stripe.com/') and s['order'].startswith('cs_live_')
+          assert post('status',order=s['order'])['active']==False
+          print('Checkout OK. Unpaid remains free.')
+          PY
