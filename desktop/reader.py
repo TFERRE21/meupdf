@@ -138,7 +138,7 @@ def valid(code,token,key=PUBLIC):
 
 
 import queue, threading, json, urllib.request, re, tempfile
-VERSION='1.4.0'
+VERSION='1.5.0'
 CHANNEL='https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/'
 def remote(url,body=None):
     req=urllib.request.Request(url,data=json.dumps(body).encode() if body else None,headers={'User-Agent':'Oolivo-PDF-Windows/'+VERSION,'Content-Type':'application/json','Cache-Control':'no-cache'})
@@ -184,7 +184,7 @@ class Reader:
         self.mk=button
         self.buy=button(self.top,'♛  Comprar Pro • R$ 19,90' if not self.pro else '✓  Pro ativo',self.buy_now,INK,'white','right')
         self.actions=[]
-        for label,short,glyph,cmd in [('Abrir PDF','Abrir','\ue8e5',self.open),('Salvar cópia','Salvar','\ue74e',self.save),('Imprimir','Imprimir','\ue749',self.print_pdf),('Buscar','Buscar','\ue721',self.findtext),('Copiar','Copiar','\ue8c8',self.copy),('Ler em voz alta','Voz','\ue767',self.speak),('Tela cheia','F11','\ue740',self.toggle),('Mais','Mais','\ue712',self.more)]:
+        for label,short,glyph,cmd in [('Abrir PDF','Abrir','\ue8e5',self.open),('Salvar cópia','Salvar','\ue74e',self.save),('Imprimir','Imprimir','\ue749',self.print_pdf),('Converter','Converter','\ue8ab',self.converter),('Buscar','Buscar','\ue721',self.findtext),('Copiar','Copiar','\ue8c8',self.copy),('Ler em voz alta','Voz','\ue767',self.speak),('Tela cheia','F11','\ue740',self.toggle),('Mais','Mais','\ue712',self.more)]:
             c=tk.Canvas(self.top,height=38,highlightthickness=0,bg='white',cursor='hand2');c.pack(side='left',padx=1)
             self.actions.append((c,label,short,glyph,cmd))
             c.bind('<Button-1>',lambda e,f=cmd:f())
@@ -243,11 +243,62 @@ class Reader:
         cv=self.cv;cv.bind('<Configure>',self.resize);cv.bind('<MouseWheel>',self.wheel)
         cv.bind('<Button-1>',self.down);cv.bind('<B1-Motion>',self.move);cv.bind('<ButtonRelease-1>',self.up)
         cv.bind('<Double-Button-1>',lambda e:self.open() if not self.doc else None)
-        for k,f in [('Control-p',self.print_pdf),('Control-g',self.goto_page),('Control-y',self.redo),('Control-f',self.findtext),('Control-o',self.open),('Control-s',self.save),('Control-z',self.undo),('F11',self.toggle),('Escape',lambda:self.toggle() if self.full else self.setmode('Mover')),('Next',lambda:self.go(self.current()+1)),('Prior',lambda:self.go(self.current()-1)),('Down',lambda:self.ys('scroll',1,'units')),('Up',lambda:self.ys('scroll',-1,'units'))]:
+        for k,f in [('Control-Shift-C',self.converter),('Control-p',self.print_pdf),('Control-g',self.goto_page),('Control-y',self.redo),('Control-f',self.findtext),('Control-o',self.open),('Control-s',self.save),('Control-z',self.undo),('F11',self.toggle),('Escape',lambda:self.toggle() if self.full else self.setmode('Mover')),('Next',lambda:self.go(self.current()+1)),('Prior',lambda:self.go(self.current()-1)),('Down',lambda:self.ys('scroll',1,'units')),('Up',lambda:self.ys('scroll',-1,'units'))]:
             root.bind('<'+k+'>',lambda e,fn=f:fn())
         root.protocol('WM_DELETE_WINDOW',self.close);self.setmode('Mover');self.voice=None
     def roundbox(self,c,x,y,a,b,r,color,border='',tag='shape'):
         c.create_polygon(x+r,y,a-r,y,a,y,a,y+r,a,b-r,a,b,a-r,b,x+r,b,x,b,x,b-r,x,y+r,x,y,smooth=True,splinesteps=25,fill=color,outline=border,tags=tag)
+    def converter(self):
+        from conversions import convert,FORMATS
+        d=tk.Toplevel(self.r);d.title('Oolivo • Converter arquivos');d.transient(self.r);d.grab_set()
+        head=tk.Frame(d,bg=INK,padx=22,pady=12);head.pack(fill='x')
+        tk.Label(head,text='Converter arquivos   •   PRO',bg=INK,fg='white',font=('Segoe UI',16,'bold')).pack(anchor='w')
+        p=tk.Frame(d,bg='white',padx=22,pady=16);p.pack(fill='both')
+        def label(s):tk.Label(p,text=s,bg='white',fg=INK,wraplength=440,justify='left').pack(anchor='w',pady=6)
+        label('Arquivo original • PDF, Word (.docx), Excel (.xlsx), JPG, PNG ou TXT')
+        path=tk.StringVar(value=self.path or '')
+        ttk.Entry(p,textvariable=path,state='readonly',width=58).pack(fill='x')
+        def choose():
+            f=fd.askopenfilename(parent=d,filetypes=[('Documentos e imagens','*.pdf *.docx *.xlsx *.png *.jpg *.jpeg *.txt')])
+            if f:path.set(f);options()
+        tk.Button(p,text='Escolher outro arquivo',command=choose,relief='flat',bg='#eaf1ff',fg=BLUE,pady=6).pack(fill='x',pady=6)
+        label('Converter para')
+        combo=ttk.Combobox(p,state='readonly');combo.pack(fill='x')
+        names={'PDF':'PDF','DOCX':'Word (.docx)','XLSX':'Excel (.xlsx)','JPG':'Imagem JPG','PNG':'Imagem PNG','TXT':'Texto (.txt)'}
+        def options():
+            ext=Path(path.get()).suffix[1:].upper().replace('JPEG','JPG')
+            combo['values']=[names[z] for z in FORMATS if z!=ext and not (z=='TXT' and ext in ('PNG','JPG'))]
+            combo.current(0)
+        options()
+        label('Conversão local do arquivo original. Salve suas anotações primeiro para incluí-las. JPG e PNG geram uma imagem por página.')
+        label('O layout pode mudar. Planilhas usam valores salvos, sem fórmulas. Digitalizações entram no Word e Excel como imagens, sem OCR. O destino não terá senha.')
+        def run():
+            if not self.pro:
+                d.destroy();self.purchase()
+                if self.pro:self.converter()
+                return
+            src=Path(path.get())
+            if not src.is_file():choose();return
+            fmt=next(k for k,v in names.items() if v==combo.get())
+            pw=''
+            if src.suffix.lower()=='.pdf':
+                try:
+                    file=PdfReader(str(src))
+                    if file.is_encrypted:
+                        if not mb.askyesno('Conversão','O arquivo de saída ficará sem senha. Continuar?',parent=d):return
+                        pw=self.password if str(src)==str(Path(self.path or '')) else simpledialog.askstring('PDF protegido','Senha',show='*',parent=d)
+                        if pw is None or not file.decrypt(pw):raise ValueError('Confira a senha.')
+                except Exception as e:mb.showerror('PDF',str(e),parent=d);return
+            ext='.'+fmt.lower()
+            dest=fd.asksaveasfilename(parent=d,initialfile=src.stem+' - convertido'+ext,defaultextension=ext,filetypes=[(fmt,'*'+ext)],confirmoverwrite=False)
+            if not dest:return
+            d.config(cursor='watch');d.update_idletasks()
+            try:
+                files=convert(src,dest,fmt,pw)
+                if mb.askyesno('Conversão concluída',f'{len(files)} arquivo(s) gerado(s).\n{files[0]}\n\nAbrir pasta?',parent=d):os.startfile(str(files[0].parent))
+            except Exception as e:mb.showerror('Conversão',str(e),parent=d)
+            finally:d.config(cursor='')
+        tk.Button(p,text='Converter e salvar' if self.pro else 'Desbloquear conversor Pro • R$ 19,90',command=run,bg=BLUE,fg='white',relief='flat',pady=10,font=('Segoe UI',11,'bold')).pack(fill='x')
     def lock(self,c,x,y):
         c.create_oval(x-9,y-9,x+9,y+9,fill='#ffedba',outline='',tags='lock')
         c.create_arc(x-3,y-6,x+3,y+2,start=0,extent=180,style='arc',width=2,outline='#784403',tags='lock')
@@ -259,6 +310,7 @@ class Reader:
         if not self.doc:self.build()
     def more(self):
         menu=tk.Menu(self.r,tearoff=False,font=('Segoe UI',11))
+        menu.add_command(label='Converter arquivos • Pro',command=self.converter)
         menu.add_command(label='Imprimir original     Ctrl+P',command=self.print_pdf)
         menu.add_command(label='Detalhes do PDF',command=self.details)
         menu.add_command(label='Ir para a página     Ctrl+G',command=self.goto_page)
@@ -354,13 +406,15 @@ class Reader:
     def topsize(self,event):
         import tkinter.font as tf
         width=event.winfo_width() if hasattr(event,'winfo_width') else event.width
-        small=width<1330
+        small=width<1480
         face=tf.Font(family='Segoe UI',size=-14,weight='bold')
         for i,(c,label,short,glyph,cmd) in enumerate(self.actions):
             t=short if small else label
-            if width<1120 and label not in ('Abrir PDF','Imprimir','Mais'):t=''
-            if width<940 and label=='Abrir PDF':t=''
-            locked=label=='Salvar cópia' and not self.pro
+            if width<1290 and label not in ('Abrir PDF','Imprimir','Converter','Mais'):t=''
+            if width<1010 and label in ('Abrir PDF','Mais'):t=''
+            locked=label in ('Salvar cópia','Converter') and not self.pro
+            if width<930 and label=='Imprimir':t=''
+            if width<900 and label=='Converter':t=''
             w=face.measure(t)+43+(15 if locked else 0);c.config(width=w);c.delete('all')
             if not i:self.roundbox(c,0,0,w,38,8,BLUE)
             color=INK if i else 'white'

@@ -31,7 +31,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert pages_of('3-1',3)==[2,1,0]
     assert a.buttons['Texto'][0].find_withtag('lock') and not a.buttons['Mover'][0].find_withtag('lock')
     assert a.actions[1][0].find_withtag('lock')
-    assert a.actions[2][1]=='Imprimir'
+    assert a.actions[2][1]=='Imprimir' and a.actions[3][1]=='Converter'
+    a.converter();next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel)).destroy()
     for f,pw in [(source,''),(protected,'1234')]:
         simpledialog.askstring=lambda *args,**kw:pw
         mb.showerror=lambda *args:(_ for _ in ()).throw(Exception(args))
@@ -87,7 +88,7 @@ with tempfile.TemporaryDirectory() as folder:
         a.verify_order()
         assert not a.pro and not a.recover()
     root.destroy()
-assert newer({'version':'1.4.1','sha256':'0'*64})
+assert newer({'version':'1.5.1','sha256':'0'*64})
 assert not newer({'version':'1.2.0','sha256':'0'*64})
 assert not newer({'version':'2.0.0','sha256':'x'})
 print('Desktop tests OK')
