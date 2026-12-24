@@ -29,8 +29,8 @@ with tempfile.TemporaryDirectory() as folder:
     with mock.patch.object(a,'start_order') as go:a.buy.invoke();go.assert_called_once()
     assert pages_of('3, 1-2',3)==[2,0,1]
     assert pages_of('3-1',3)==[2,1,0]
-    assert a.buttons['Texto'][0].find_withtag('lock') and not a.buttons['Mover'][0].find_withtag('lock')
-    assert a.actions[1][0].find_withtag('lock')
+    assert not a.buttons['Texto'][0].find_withtag('lock') and not a.buttons['Mover'][0].find_withtag('lock')
+    assert not a.actions[1][0].find_withtag('lock')
     assert a.actions[2][1]=='Imprimir' and a.actions[3][1]=='Converter'
     a.converter();next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel)).destroy()
     for f,pw in [(source,''),(protected,'1234')]:
@@ -41,10 +41,10 @@ with tempfile.TemporaryDirectory() as folder:
         a.toggle();a.toggle();root.update()
         a.collapse();a.collapse()
         assert not a.pro
-        a.demo=True;a.setmode('Texto')
+        a.setmode('Texto')
         import unittest.mock as mock
         with mock.patch.object(a,'purchase') as dialog,mock.patch.object(fd,'asksaveasfilename') as save:
-            a.save();dialog.assert_called_once();save.assert_not_called()
+            save.return_value='';a.save();dialog.assert_not_called();save.assert_called_once()
         a.remember(0);a.marks[0]=[('Texto',[(.1,.2)],'Olá',INK,18,2,True)]
         a.undo();assert not a.dirty();a.redo();assert a.dirty()
         a.marks={};a.setmode('Mover')
@@ -88,7 +88,8 @@ with tempfile.TemporaryDirectory() as folder:
         a.verify_order()
         assert not a.pro and not a.recover()
     root.destroy()
-assert newer({'version':'1.5.1','sha256':'0'*64})
+assert newer({'version':'2.0.1','sha256':'0'*64})
 assert not newer({'version':'1.2.0','sha256':'0'*64})
 assert not newer({'version':'2.0.0','sha256':'x'})
 print('Desktop tests OK')
+

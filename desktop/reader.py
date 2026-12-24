@@ -138,7 +138,7 @@ def valid(code,token,key=PUBLIC):
 
 
 import queue, threading, json, urllib.request, re, tempfile
-VERSION='1.5.0'
+VERSION='2.0.0'
 CHANNEL='https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/'
 def remote(url,body=None):
     req=urllib.request.Request(url,data=json.dumps(body).encode() if body else None,headers={'User-Agent':'Oolivo-PDF-Windows/'+VERSION,'Content-Type':'application/json','Cache-Control':'no-cache'})
@@ -158,7 +158,8 @@ def download(item):
         path.unlink();raise ValueError()
     return path
 
-class Reader:
+from study import Study
+class Reader(Study):
     def __init__(self,root):
         self.r=root;root.title('Oolivo PDF');root.geometry('1140x790');root.minsize(760,520)
         root.configure(bg=BG);root.option_add('*Font','{Segoe UI} 10')
@@ -203,6 +204,7 @@ class Reader:
         self.ratio=button(p,'100%',lambda:self.scale(0))
         button(p,'+',lambda:self.scale(1.18))
         button(p,'Ajustar largura',lambda:self.scale(0))
+        button(p,'Estudo',self.study,BLUE,'white');button(p,'Biblioteca',self.library,'#eaf2ff',BLUE)
         button(p,'Atualizar',self.update,'white',BLUE,'right')
         button(p,'☰',self.collapse,'white',BLUE,'right')
         self.status=tk.Label(p,bg='white',fg=BLUE);self.status.pack(side='right',padx=4)
@@ -246,13 +248,14 @@ class Reader:
         for k,f in [('Control-Shift-C',self.converter),('Control-p',self.print_pdf),('Control-g',self.goto_page),('Control-y',self.redo),('Control-f',self.findtext),('Control-o',self.open),('Control-s',self.save),('Control-z',self.undo),('F11',self.toggle),('Escape',lambda:self.toggle() if self.full else self.setmode('Mover')),('Next',lambda:self.go(self.current()+1)),('Prior',lambda:self.go(self.current()-1)),('Down',lambda:self.ys('scroll',1,'units')),('Up',lambda:self.ys('scroll',-1,'units'))]:
             root.bind('<'+k+'>',lambda e,fn=f:fn())
         root.protocol('WM_DELETE_WINDOW',self.close);self.setmode('Mover');self.voice=None
+        self.init_study()
     def roundbox(self,c,x,y,a,b,r,color,border='',tag='shape'):
         c.create_polygon(x+r,y,a-r,y,a,y,a,y+r,a,b-r,a,b,a-r,b,x+r,b,x,b,x,b-r,x,y+r,x,y,smooth=True,splinesteps=25,fill=color,outline=border,tags=tag)
     def converter(self):
         from conversions import convert,FORMATS
         d=tk.Toplevel(self.r);d.title('Oolivo • Converter arquivos');d.transient(self.r);d.grab_set()
         head=tk.Frame(d,bg=INK,padx=22,pady=12);head.pack(fill='x')
-        tk.Label(head,text='Converter arquivos   •   PRO',bg=INK,fg='white',font=('Segoe UI',16,'bold')).pack(anchor='w')
+        tk.Label(head,text='Converter   /   PDF para JPG grátis',bg=INK,fg='white',font=('Segoe UI',16,'bold')).pack(anchor='w')
         p=tk.Frame(d,bg='white',padx=22,pady=16);p.pack(fill='both')
         def label(s):tk.Label(p,text=s,bg='white',fg=INK,wraplength=440,justify='left').pack(anchor='w',pady=6)
         label('Arquivo original • PDF, Word (.docx), Excel (.xlsx), JPG, PNG ou TXT')
@@ -269,11 +272,12 @@ class Reader:
             ext=Path(path.get()).suffix[1:].upper().replace('JPEG','JPG')
             combo['values']=[names[z] for z in FORMATS if z!=ext and not (z=='TXT' and ext in ('PNG','JPG'))]
             combo.current(0)
+            if ext=='PDF' and not self.pro:combo.set(names['JPG'])
         options()
         label('Conversão local do arquivo original. Salve suas anotações primeiro para incluí-las. JPG e PNG geram uma imagem por página.')
         label('O layout pode mudar. Planilhas usam valores salvos, sem fórmulas. Digitalizações entram no Word e Excel como imagens, sem OCR. O destino não terá senha.')
         def run():
-            if not self.pro:
+            if not self.pro and not (Path(path.get()).suffix.lower()=='.pdf' and combo.get()==names['JPG']):
                 d.destroy();self.purchase()
                 if self.pro:self.converter()
                 return
@@ -298,7 +302,7 @@ class Reader:
                 if mb.askyesno('Conversão concluída',f'{len(files)} arquivo(s) gerado(s).\n{files[0]}\n\nAbrir pasta?',parent=d):os.startfile(str(files[0].parent))
             except Exception as e:mb.showerror('Conversão',str(e),parent=d)
             finally:d.config(cursor='')
-        tk.Button(p,text='Converter e salvar' if self.pro else 'Desbloquear conversor Pro • R$ 19,90',command=run,bg=BLUE,fg='white',relief='flat',pady=10,font=('Segoe UI',11,'bold')).pack(fill='x')
+        tk.Button(p,text='Converter e salvar' if self.pro else 'Converter   •   Outros formatos são Pro',command=run,bg=BLUE,fg='white',relief='flat',pady=10,font=('Segoe UI',11,'bold')).pack(fill='x')
     def lock(self,c,x,y):
         c.create_oval(x-9,y-9,x+9,y+9,fill='#ffedba',outline='',tags='lock')
         c.create_arc(x-3,y-6,x+3,y+2,start=0,extent=180,style='arc',width=2,outline='#784403',tags='lock')
@@ -310,12 +314,18 @@ class Reader:
         if not self.doc:self.build()
     def more(self):
         menu=tk.Menu(self.r,tearoff=False,font=('Segoe UI',11))
-        menu.add_command(label='Converter arquivos • Pro',command=self.converter)
+        menu.add_command(label='Leitura e estudo',command=self.study)
+        menu.add_command(label='Biblioteca   •   Ctrl+H',command=self.library)
+        menu.add_command(label='Converter arquivos   •   PDF para JPG gratuito',command=self.converter)
+        menu.add_command(label='Juntar PDFs',command=lambda:self.tools('merge'))
+        menu.add_command(label='Dividir ou reordenar PDF',command=lambda:self.extra('extract'))
+        for title,key in [('Converter em lote','batch'),('Compactar imagens','compress'),('Assinatura visual','sign'),('Marca-d’água','stamp'),('Excluir páginas','remove'),('Inserir PDF','insert')]:
+            menu.add_command(label=title+('    • PRO' if not self.pro else ''),command=lambda k=key:self.tools(k) if self.pro else self.purchase())
         menu.add_command(label='Imprimir original     Ctrl+P',command=self.print_pdf)
         menu.add_command(label='Detalhes do PDF',command=self.details)
         menu.add_command(label='Ir para a página     Ctrl+G',command=self.goto_page)
         menu.add_separator()
-        for label,op in [('Extrair ou reordenar páginas','extract'),('Girar páginas','rotate'),('Exportar página em PNG','png'),('Criar PDF com senha','password')]:
+        for label,op in [('Girar páginas','rotate'),('Exportar página em PNG','png'),('Criar PDF com senha','password')]:
             menu.add_command(label=label+('     • PRO' if not self.pro else ''),command=lambda op=op:self.extra(op))
         menu.add_separator()
         menu.add_command(label='Licença e suporte',command=self.purchase)
@@ -330,7 +340,7 @@ class Reader:
         w,h=self.sizes[self.current()]
         mb.showinfo('Detalhes do PDF',f'{Path(self.path).name}\n\n{len(self.doc)} página(s)  •  {os.path.getsize(self.path)/1048576:.2f} MB\nPágina atual: {w*25.4/72:.0f} × {h*25.4/72:.0f} mm\nAnotações na sessão: {sum(map(len,self.marks.values()))}')
     def extra(self,op):
-        if not self.pro:
+        if op!='extract' and not self.pro:
             self.purchase()
             if not self.pro:return
         if not self.doc:mb.showinfo('Oolivo PDF','Abra um documento primeiro.');return
@@ -386,15 +396,14 @@ class Reader:
         label('Exemplo de intervalo: 1, 3-5   •   Ajuste automático ao papel')
         label('Cópias')
         copies=ttk.Spinbox(panel,from_=1,to=99,width=6);copies.set('1');copies.pack(anchor='w')
-        annotated=tk.BooleanVar(value=self.pro and any(self.marks.values()))
-        if self.pro:tk.Checkbutton(panel,text='Incluir anotações desta sessão',variable=annotated,bg='white').pack(anchor='w')
-        else:label('Free • imprime o original. Anotações da prévia ficam fora da impressão.')
+        annotated=tk.BooleanVar(value=any(self.marks.values()))
+        tk.Checkbutton(panel,text='Incluir anotações desta sessão',variable=annotated,bg='white').pack(anchor='w')
         def submit():
             try:
                 ids=pages_of(spec.get(),len(self.doc));count=int(copies.get())
                 if not 1<=count<=99:raise ValueError('Escolha de 1 a 99 cópias.')
                 if len(ids)*count>50 and not mb.askyesno('Confirmar impressão',f'Enviar {len(ids)*count} páginas?',parent=d):return
-                include=self.pro and annotated.get()
+                include=annotated.get()
                 doc=self.output_doc() if include else self.doc
                 try:send_print(doc,dest.get(),ids,count)
                 finally:
@@ -412,7 +421,7 @@ class Reader:
             t=short if small else label
             if width<1290 and label not in ('Abrir PDF','Imprimir','Converter','Mais'):t=''
             if width<1010 and label in ('Abrir PDF','Mais'):t=''
-            locked=label in ('Salvar cópia','Converter') and not self.pro
+            locked=False
             if width<930 and label=='Imprimir':t=''
             if width<900 and label=='Converter':t=''
             w=face.measure(t)+43+(15 if locked else 0);c.config(width=w);c.delete('all')
@@ -433,8 +442,17 @@ class Reader:
         else:mb.showinfo('Oolivo PDF','Selecione um arquivo PDF.')
     def welcome(self,W,H):
         c=self.cv;c.delete('all');c.config(bg='#eaf2ff',scrollregion=(0,0,W,H))
+        if W<100 or H<100:return
         x=W/2;pad=max(18,(W-min(W*.86,960))/2);end=H-102;mid=(end+24)/2
         self.roundbox(c,pad,25,W-pad,end,22,'#fcfdff','#6898f9')
+        if H>=520:
+            c.create_text(pad+24,55,text='OOLIVO    /    02',anchor='w',font=('Segoe UI',-13,'bold'),fill=BLUE)
+            for idx,(name,cmd) in enumerate([('Recentes',self.library),('Estudo',self.study),('Juntar PDFs',lambda:self.tools('merge'))]):
+                tag='shortcut'+str(idx)
+                q=W-pad-22-idx*126
+                self.roundbox(c,q-116,39,q,73,9,'#eaf1ff',tag=tag)
+                c.create_text(q-58,56,text=name,font=('Segoe UI',-14,'bold'),fill=BLUE,tags=tag)
+                c.tag_bind(tag,'<Button-1>',lambda e,f=cmd:f())
         c.itemconfig('shape',dash=(6,5))
         y=mid-74
         if H>=470:
@@ -444,15 +462,15 @@ class Reader:
             for j in range(3):c.create_line(x-21,y-24+j*12,x+12+(12 if j else 0),y-24+j*12,fill='#cdddf8',width=4)
             self.roundbox(c,x+1,y+15,x+64,y+48,7,'#ed3540');c.create_text(x+32,y+31,text='PDF',font=('Segoe UI',-20,'bold'),fill='white')
         else:mid-=38
-        c.create_text(x,mid+19,text='Abra seu PDF',font=('Segoe UI',-38,'bold'),fill=INK)
-        c.create_text(x,mid+60,text='Arraste um arquivo aqui ou selecione no computador',font=('Segoe UI',-16),fill='#425477')
+        c.create_text(x,mid+19,text='Sua mesa de leitura',font=('Segoe UI',-38,'bold'),fill=INK)
+        c.create_text(x,mid+60,text='Arraste seu PDF para ler, grifar e salvar gratuitamente',font=('Segoe UI',-16),fill='#425477')
         self.roundbox(c,x-162,mid+91,x+52,mid+130,9,BLUE,tag='open')
         c.create_text(x-136,mid+110,text='\ue8e5',font=('Segoe MDL2 Assets',-18),fill='white',tags='open')
         c.create_text(x-43,mid+114,text='Escolher arquivo',font=('Segoe UI',-16,'bold'),fill='white',tags='open')
         c.create_text(x+118,mid+114,text='Ctrl  +  O',font=('Segoe UI',-15,'bold'),fill='#4c6086',tags='open')
         self.roundbox(c,pad,end+18,W-pad,H-18,13,'#dfebff','#bfd7ff')
         c.create_text(pad+35,end+54,text='♛',fill='#dc9004',font=('Segoe UI Symbol',-37))
-        c.create_text(pad+68,end+41,text='Editor Pro ativo' if self.pro else 'Desbloqueie o editor Pro',anchor='w',font=('Segoe UI',-17,'bold'),fill=INK)
+        c.create_text(pad+68,end+41,text='Editor Pro ativo' if self.pro else 'Conversões e ferramentas Pro',anchor='w',font=('Segoe UI',-17,'bold'),fill=INK)
         c.create_text(pad+68,end+65,text='Salve suas anotações' if self.pro else 'Pagamento único • Ativação automática',anchor='w',font=('Segoe UI',-13),fill='#304974')
         a=W-pad-16;w=208 if W>=740 else 154
         self.roundbox(c,a-w,end+35,a,end+77,8,BLUE,tag='buy')
@@ -524,7 +542,7 @@ class Reader:
             if data and data.get('ended'):
                 self.order.unlink(missing_ok=True);self.receipt.unlink(missing_ok=True)
                 if not self.manual:
-                    self.pro=False;self.buy.config(text='Comprar Pro • R$ 19,90');self.badge.config(text='Ative para salvar');self.demo=False;self.refresh_plan()
+                    self.pro=False;self.buy.config(text='Comprar Pro • R$ 19,90');self.badge.config(text='Licença e suporte');self.demo=False;self.refresh_plan()
                 return
             if n>0:self.r.after(6000,lambda:self.verify_order(n-1))
             else:self.status.config(text='Clique em Pro para verificar')
@@ -584,7 +602,7 @@ class Reader:
         tk.Label(head,text='Compra única para um computador',bg=INK,fg='white').pack(anchor='w')
         panel=tk.Frame(d,bg='white',padx=24,pady=14);panel.pack(fill='both')
         def label(s):tk.Label(panel,text=s,bg='white',fg=INK,wraplength=400,justify='left').pack(anchor='w',pady=4)
-        label('Escreva, grife, desenhe e salve cópias anotadas. A leitura, a busca e a cópia de texto continuam gratuitas.')
+        label('Anote e salve gratuitamente. O Pro inclui conversões avançadas, lotes, assinatura visual, marca-d’água e proteção por senha.')
         label('Código do computador')
         def copycode():self.r.clipboard_clear();self.r.clipboard_append(self.code);codebtn.config(text=self.code+'   ✓ copiado')
         codebtn=tk.Button(panel,text=self.code+'    •    Copiar',font=('Consolas',12,'bold'),command=copycode,bg='#e6efff',fg=BLUE,relief='flat');codebtn.pack(fill='x')
@@ -606,7 +624,7 @@ class Reader:
             except OSError:mb.showerror('Licença','Não foi possível salvar a licença.',parent=d);return
             self.manual=True;self.pro=True;self.buy.config(text='✓  Pro ativo');self.badge.config(text='Edição Pro liberada');self.refresh_plan();self.status.config(text='Pro ativo');d.destroy();self.build()
         line('Ativar licença',activate,INK)
-        if preview:line('Testar edição sem salvar',lambda:(setattr(self,'demo',True),self.badge.config(text='Prévia • ative para salvar'),d.destroy()),'#eef4ff',BLUE)
+
         self.r.wait_window(d)
     def write_text(self):
         d=tk.Toplevel(self.r);d.title('Inserir texto');d.transient(self.r);d.grab_set();result=[]
@@ -620,6 +638,7 @@ class Reader:
     def discard(self):return not self.dirty() or mb.askyesno('Oolivo PDF','Deseja sair deste documento? Apenas as cópias já salvas manterão as anotações.')
     def close(self):
         if self.discard():
+            self.remember_page()
             self.stop()
             if self.doc:self.doc.close()
             self.r.destroy()
@@ -638,10 +657,11 @@ class Reader:
                 if 'password' not in str(e).lower():mb.showerror('Não foi possível abrir',str(e));return
                 password=simpledialog.askstring('PDF protegido','Digite a senha do documento' if not password else 'Senha incorreta. Tente novamente.',show='*')
                 if password is None:return
+        self.remember_page()
         self.stop()
         if self.doc:self.doc.close()
         self.doc=doc;self.sizes=sizes;self.path=path;self.password=password;self.saved={};self.future=[];self.term='';self.history=[];self.marks={};self.fit=True;self.index=0;self.drag=None
-        self.r.title(Path(path).name+'   •   Oolivo PDF');self.count.config(text='/ '+str(len(doc)));self.setmode('Mover');self.build(0)
+        self.r.title(Path(path).name+'   •   Oolivo PDF');self.count.config(text='/ '+str(len(doc)));self.setmode('Mover');self.build(min(len(doc)-1,self.recent.get(str(Path(path).absolute()),0)))
     def resize(self,e):
         if self.pending:self.r.after_cancel(self.pending)
         self.pending=self.r.after(120,self.build)
@@ -675,9 +695,14 @@ class Reader:
             if i in self.images:continue
             if w*h>24000000: self.zoom*=.65;self.fit=False;self.build(i);return
             p=self.doc[i];bm=p.render(scale=self.zoom);im=bm.to_pil().copy();bm.close();p.close()
+
+            if self.night:
+                from PIL import ImageOps
+                im=ImageOps.invert(im.convert('RGB'))
             self.images[i]=ImageTk.PhotoImage(im);cv.create_image(x,y,image=self.images[i],anchor='nw',tags='p'+str(i))
             self.draw(i)
         if self.r.focus_get()!=self.num:self.num.delete(0,'end');self.num.insert(0,str(self.current()+1))
+        self.ruler()
     def ys(self,*args):self.cv.yview(*args);self.paint()
     def wheel(self,e):
         if e.state&4:self.scale(1.15 if e.delta>0 else .87)
@@ -706,9 +731,9 @@ class Reader:
             if not self.folded:self.rail.pack(side='left',fill='y',before=self.area,pady=1)
             for p in (self.top,self.bottom):p.pack(before=self.area if self.folded else self.rail,side='bottom' if p==self.bottom else 'top',fill='x')
     def setmode(self,m):
-        if m!='Mover' and not self.pro and not self.demo:
-            self.purchase(True)
-            if not self.pro and not self.demo:return
+
+
+
         self.hint.config(text={'Mover':'Arraste para navegar','Texto':'Clique na página para escrever','Borracha':'Clique sobre uma anotação'}.get(m,'Clique e arraste na página'))
         self.mode=m;self.drag=None;self.cv.config(cursor='hand2' if m=='Mover' else 'crosshair')
         for name,(b,symbol) in self.buttons.items():
@@ -720,7 +745,7 @@ class Reader:
             elif name=='Texto':b.create_text(45,17,text='T',font=('Georgia',-20,'bold'),fill=INK)
             elif name=='Borracha':b.create_polygon(35,19,47,7,55,15,44,26,41,26,fill='',outline=INK,width=2)
             else:b.create_text(45,17,text=symbol,font=('Segoe MDL2 Assets',-18),fill=INK)
-            if not self.pro and name!='Mover':self.lock(b,77,13)
+
             b.create_text(45,39,text=name,font=('Segoe UI',-13,'bold'),fill=INK)
     def geom(self,i):return self.layout[0 if self.single else i][1:]
     def draw(self,i):
@@ -794,12 +819,12 @@ class Reader:
         if value:
             try:
                 import win32com.client
-                self.voice=win32com.client.Dispatch('SAPI.SpVoice');self.voice.Speak(value,17)
+                self.voice=win32com.client.Dispatch('SAPI.SpVoice');self.voice.Rate=self.rate;self.voice.Speak(value,17)
             except Exception:mb.showerror('Leitura','Voz do Windows indisponível.')
     def save(self):
-        if not self.pro:
-            self.purchase()
-            if not self.pro:return
+
+
+
         if not self.doc:return
         path=fd.asksaveasfilename(initialfile=Path(self.path).stem+' - anotado.pdf',defaultextension='.pdf',filetypes=[('Documento PDF','*.pdf')],confirmoverwrite=False)
         if not path:return

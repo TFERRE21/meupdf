@@ -1,14 +1,14 @@
 [Setup]
 AppId=OolivoPDFDesktop
 AppName=Oolivo PDF
-AppVersion=1.5.0
+AppVersion=2.0.0
 AppPublisher=Oolivo Tecnologia
 DefaultDirName={localappdata}\Programs\Oolivo PDF
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 OutputDir=out
-OutputBaseFilename=Oolivo-PDF-Setup-1.5.0
+OutputBaseFilename=Oolivo-PDF-Setup-2.0.0
 SetupIconFile=oolivo.ico
 UninstallDisplayIcon={app}\OolivoPDF.exe
 WizardStyle=modern
@@ -27,3 +27,4 @@ Root: HKCU; Subkey: "Software\Classes\Applications\OolivoPDF.exe\SupportedTypes"
 Root: HKCU; Subkey: "Software\Classes\Applications\OolivoPDF.exe\shell\open\command"; ValueType: string; ValueData: """{app}\OolivoPDF.exe"" ""%1"""
 [Run]
 Filename: "{app}\OolivoPDF.exe"; Description: "Abrir Oolivo PDF"; Flags: nowait postinstall skipifsilent
+
