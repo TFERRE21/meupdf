@@ -265,12 +265,12 @@ class Reader(Study):
             f=fd.askopenfilename(parent=d,filetypes=[('Documentos e imagens','*.pdf *.docx *.xlsx *.png *.jpg *.jpeg *.txt')])
             if f:path.set(f);options()
         tk.Button(p,text='Escolher outro arquivo',command=choose,relief='flat',bg='#eaf1ff',fg=BLUE,pady=6).pack(fill='x',pady=6)
-        label('Converter para')
+        label('Converter para   •   PDF para JPG é gratuito')
         combo=ttk.Combobox(p,state='readonly');combo.pack(fill='x')
         names={'PDF':'PDF','DOCX':'Word (.docx)','XLSX':'Excel (.xlsx)','JPG':'Imagem JPG','PNG':'Imagem PNG','TXT':'Texto (.txt)'}
         def options():
             ext=Path(path.get()).suffix[1:].upper().replace('JPEG','JPG')
-            combo['values']=[names[z] for z in FORMATS if z!=ext and not (z=='TXT' and ext in ('PNG','JPG'))]
+            combo['values']=[names[z]+('   • PRO' if not self.pro and (ext,z)!=('PDF','JPG') else '') for z in FORMATS if z!=ext and not (z=='TXT' and ext in ('PNG','JPG'))]
             combo.current(0)
             if ext=='PDF' and not self.pro:combo.set(names['JPG'])
         options()
@@ -283,7 +283,7 @@ class Reader(Study):
                 return
             src=Path(path.get())
             if not src.is_file():choose();return
-            fmt=next(k for k,v in names.items() if v==combo.get())
+            fmt=next(k for k,v in names.items() if v==combo.get().split('   • PRO')[0])
             pw=''
             if src.suffix.lower()=='.pdf':
                 try:
@@ -445,8 +445,8 @@ class Reader(Study):
         if W<100 or H<100:return
         x=W/2;pad=max(18,(W-min(W*.86,960))/2);end=H-102;mid=(end+24)/2
         self.roundbox(c,pad,25,W-pad,end,22,'#fcfdff','#6898f9')
-        if H>=520:
-            c.create_text(pad+24,55,text='OOLIVO    /    02',anchor='w',font=('Segoe UI',-13,'bold'),fill=BLUE)
+        if H>=620:
+            c.create_text(pad+24,55,text='OOLIVO    /    02' if W>700 else '',anchor='w',font=('Segoe UI',-13,'bold'),fill=BLUE)
             for idx,(name,cmd) in enumerate([('Recentes',self.library),('Estudo',self.study),('Juntar PDFs',lambda:self.tools('merge'))]):
                 tag='shortcut'+str(idx)
                 q=W-pad-22-idx*126
@@ -455,7 +455,7 @@ class Reader(Study):
                 c.tag_bind(tag,'<Button-1>',lambda e,f=cmd:f())
         c.itemconfig('shape',dash=(6,5))
         y=mid-74
-        if H>=470:
+        if H>=520:
             for offset,fill in [(-21,'#d1e2fc'),(-10,'#e6f0ff'),(0,'white')]:
                 self.roundbox(c,x-37+offset,y-55-offset*.42,x+52+offset,y+54-offset*.42,11,fill,'#baccf1')
             c.create_polygon(x+21,y-55,x+52,y-24,x+21,y-24,fill=BLUE)
@@ -638,10 +638,13 @@ class Reader(Study):
     def discard(self):return not self.dirty() or mb.askyesno('Oolivo PDF','Deseja sair deste documento? Apenas as cópias já salvas manterão as anotações.')
     def close(self):
         if self.discard():
+            if self.secondary and self.secondary.r.winfo_exists():
+                if not self.secondary.close():return False
             self.remember_page()
             self.stop()
             if self.doc:self.doc.close()
             self.r.destroy()
+            return True
     def open(self,path=None):
         if not self.discard():return
         path=path or fd.askopenfilename(filetypes=[('Documento PDF','*.pdf')])
@@ -660,6 +663,7 @@ class Reader(Study):
         self.remember_page()
         self.stop()
         if self.doc:self.doc.close()
+        self.skip_history=False
         self.doc=doc;self.sizes=sizes;self.path=path;self.password=password;self.saved={};self.future=[];self.term='';self.history=[];self.marks={};self.fit=True;self.index=0;self.drag=None
         self.r.title(Path(path).name+'   •   Oolivo PDF');self.count.config(text='/ '+str(len(doc)));self.setmode('Mover');self.build(min(len(doc)-1,self.recent.get(str(Path(path).absolute()),0)))
     def resize(self,e):
@@ -674,7 +678,7 @@ class Reader(Study):
         cv=self.cv;W=cv.winfo_width();H=cv.winfo_height()
         if not self.doc:
             self.welcome(W,H);return
-        cv.config(bg=BG)
+        cv.config(bg="#131f32" if self.night else BG)
         n=self.current() if index is None else index
         if self.fit:self.zoom=max(.05,(W-44)/max(s[0] for s in self.sizes))
         self.ratio.config(text=f'{round(self.zoom*100)}%')
@@ -698,7 +702,7 @@ class Reader(Study):
 
             if self.night:
                 from PIL import ImageOps
-                im=ImageOps.invert(im.convert('RGB'))
+                im=ImageOps.colorize(im.convert('L'),'#f3f6ff','#161f32')
             self.images[i]=ImageTk.PhotoImage(im);cv.create_image(x,y,image=self.images[i],anchor='nw',tags='p'+str(i))
             self.draw(i)
         if self.r.focus_get()!=self.num:self.num.delete(0,'end');self.num.insert(0,str(self.current()+1))
@@ -768,7 +772,9 @@ class Reader(Study):
     def down(self,e):
         if not self.doc:return
         self.cv.focus_set()
-        if self.mode=='Mover':self.cv.scan_mark(e.x,e.y);return
+        if self.mode=='Mover':
+            if self.timer is not None:self.pause()
+            self.cv.scan_mark(e.x,e.y);return
         X,Y=self.cv.canvasx(e.x),self.cv.canvasy(e.y)
         for i,x,y,w,h in self.layout:
             if not (x<=X<=x+w and y<=Y<=y+h):continue

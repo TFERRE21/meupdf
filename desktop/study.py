@@ -35,10 +35,12 @@ async def recognize(path):
 
 class Study:
     def init_study(self):
+        self.secondary=None
         self.night=self.guide=False
         self.timer=None
         self.speed=35
         self.rate=0
+        self.skip_history=False
         self.store=self.lic.with_name('reading.json')
         try:
             self.recent={k:v for k,v in json.loads(self.store.read_text('utf8')).items() if isinstance(k,str) and isinstance(v,int) and v>=0}
@@ -58,7 +60,7 @@ class Study:
         except OSError:self.status.config(text='Histórico indisponível')
     def remember_page(self):
         self.pause()
-        if not self.doc or self.password:return
+        if not self.doc or self.password or self.skip_history:return
         self.recent={str(Path(self.path).absolute()):self.current(),**{k:v for k,v in list(self.recent.items())[:9] if k!=str(Path(self.path).absolute())}}
         self.persist()
     def panel(self,title):
@@ -104,7 +106,7 @@ class Study:
         for path,n in self.recent.items():
             tk.Button(p,text=f'{Path(path).name[:55]}     /     pág. {n+1}',command=lambda k=path:reopen(k),anchor='w',bg=BG,fg=INK,relief='flat',pady=4).pack(fill='x',pady=1)
         self.mk(p,'Abrir PDF',lambda:(d.destroy(),self.open()),BLUE,'white')
-        self.mk(p,'Limpar recentes',lambda:(self.recent.clear(),self.persist(),d.destroy()))
+        self.mk(p,'Limpar recentes',lambda:(self.recent.clear(),setattr(self,'skip_history',True),self.persist(),d.destroy()))
     def voice_rate(self):
         n=simpledialog.askinteger('Voz','De −5 (lenta) a 5 (rápida)',initialvalue=self.rate,minvalue=-5,maxvalue=5)
         if n is not None:
@@ -119,6 +121,7 @@ class Study:
         self.status.config(text='')
     def autoplay(self):
         if self.timer is not None:return self.pause()
+        self.setmode('Mover')
         if self.single:self.change()
         self.status.config(text='Espaço • Pausar')
         def step():
@@ -149,6 +152,7 @@ class Study:
                 finally:text.close();page.close()
     def notebook(self,cards=False):
         if not self.doc:return
+        self.pause()
         data=list(self.notes())
         if not data:return mb.showinfo('Caderno','Grife um trecho ou adicione texto nesta sessão para criar fichas.')
         d,p=self.panel('Fichas de revisão' if cards else 'Caderno de estudo   /   Sessão atual')
@@ -192,19 +196,28 @@ class Study:
             self.mk(p,'Copiar',lambda:(d.clipboard_clear(),d.clipboard_append(box.get('1.0','end-1c'))),BLUE,'white')
         self.task(work,finish)
     def dual(self):
-        if not self.discard():return
+        if self.secondary and self.secondary.r.winfo_exists():
+            self.secondary.r.lift();return
         path=fd.askopenfilename(filetypes=[('PDF','*.pdf')])
         if not path:return
         d=tk.Toplevel(self.r);other=type(self)(d)
         other.open(path)
         if not other.doc:d.destroy();return
+        self.secondary=other
+        self.r.bind('<F6>',lambda e:self.restore_size())
         w=self.r.winfo_screenwidth()//2;h=self.r.winfo_screenheight()-100
         for window,x in [(self.r,0),(d,w)]:
             window.state('normal');window.minsize(420,400);window.geometry(f'{w-16}x{h}+{x}+0')
         for app in [self,other]:
             if not app.folded:app.collapse()
+        d.bind('<Destroy>',lambda e:self.restore_size() if e.widget==d else None)
+    def restore_size(self):
+        self.r.minsize(840,570)
+        self.r.state('zoomed')
+        if self.folded:self.collapse()
     def tools(self,op):
         from reader import export,pages_of
+        if op!='merge' and not self.pro:return self.purchase()
         try:
             if op=='batch':
                 from conversions import convert,FORMATS

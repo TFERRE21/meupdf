@@ -48,9 +48,20 @@ from unittest.mock import patch
 from pypdf import PdfReader
 from tkinter import filedialog as fd,messagebox as mb,simpledialog
 with patch.object(mb,'showinfo'),patch.object(mb,'showerror',side_effect=AssertionError),patch.object(mb,'askyesno',return_value=True),patch.object(simpledialog,'askinteger',return_value=1),patch.object(simpledialog,'askstring',return_value='2'),patch.object(fd,'askopenfilename',return_value='Plano.pdf'),patch.object(fd,'askopenfilenames',return_value=['Plano.pdf','Plano.pdf']):
+    app.pro=True
     for op,num in [('insert',6),('remove',2),('merge',6),('stamp',3),('compress',3)]:
         with patch.object(fd,'asksaveasfilename',return_value=op+'.pdf'):app.tools(op)
         assert len(PdfReader(op+'.pdf').pages)==num
+    app.pro=False
     with patch.object(fd,'asksaveasfilename',return_value='free.pdf'):app.save()
     assert 'Rever' in PdfReader('free.pdf').pages[0].extract_text()
 r.destroy()
+from study import recognize
+import asyncio
+from pathlib import Path
+from winrt.windows.media.ocr import OcrEngine
+if OcrEngine.try_create_from_user_profile_languages():
+    result=asyncio.run(recognize(Path('leitura.png').resolve()))
+    assert result.strip()
+    print('OCR text recognized',len(result))
+else:print('OCR language unavailable on runner')
