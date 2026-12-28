@@ -46,3 +46,17 @@ for cur,amount in [('brl',1990),('usd',990),('eur',990),('gbp',790)]:
 for bad in ('xxx',[],None):
     assert client.post('/oolivo/checkout',json={'device':code,'currency':bad}).status_code==400
 print('Multi-currency OK')
+
+with patch('orders.merchant',return_value=True),patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as make,patch('stripe.checkout.Session.retrieve') as fetch,patch('stripe.checkout.Session.expire') as expire:
+    from stripe._stripe_object import StripeObject
+    pending=StripeObject.construct_from(dict(s,id='cs_live_pending',status='open',payment_status='unpaid',url='https://checkout.stripe.com/c/pay/example'),None)
+    fetch.return_value=pending
+    make.return_value=MagicMock(id='cs_live_new',url='https://checkout.stripe.com/c/pay/new')
+    body=dict(device=code,order=pending.id)
+    assert client.post('/oolivo/checkout',json=body).json['order']==pending.id
+    expire.assert_not_called()
+    assert client.post('/oolivo/checkout',json=dict(body,currency='eur')).json['order']=='cs_live_new'
+    expire.assert_called_once_with(pending.id)
+    fetch.return_value=s
+    assert client.post('/oolivo/checkout',json=dict(body,currency='usd')).json['active']
+    make.assert_called_once()
