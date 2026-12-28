@@ -40,6 +40,13 @@ def prepare(root,icon,name,publisher,display):
 if __name__=='__main__':
     root=Path('dist/OolivoPDF')
     if not (root/'OolivoPDF.exe').is_file():raise FileNotFoundError('Build OolivoPDF first')
+    # MSIX reserves [Content_Types].xml. python-docx loads default.docx.
+    import shutil
+    templates=root/'_internal'/'docx'/'templates'
+    unpacked=templates/'default-docx-template'
+    if unpacked.is_dir():
+        if not (templates/'default.docx').is_file():raise FileNotFoundError('default.docx')
+        shutil.rmtree(unpacked)
     prepare(root,'oolivo.ico',*sys.argv[1:])
     sdk=Path(os.environ['ProgramFiles(x86)'])/'Windows Kits/10/bin'
     tool=max(sdk.glob('10.*/x64/makeappx.exe'),key=lambda p:tuple(map(int,p.parent.parent.name.split('.'))))
