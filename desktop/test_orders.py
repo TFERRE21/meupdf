@@ -33,7 +33,7 @@ assert client.get('/oolivo/').status_code==200
 
 charge['amount_refunded']=0
 for cur,amount in [('brl',1990),('usd',990),('eur',990),('gbp',790)]:
-    with patch('orders.merchant',return_value=True),patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as make:
+    with patch('stripe.Account.retrieve',return_value=MagicMock(id='acct_1T4SvgCCSBhBJict')),patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as make:
         make.return_value=MagicMock(id='cs_live_example',url='https://checkout.stripe.com/c/pay/example')
         response=client.post('/oolivo/checkout',json={'device':code,'currency':cur,'amount':1})
         assert response.json['currency']==cur
@@ -47,9 +47,10 @@ for bad in ('xxx',[],None):
     assert client.post('/oolivo/checkout',json={'device':code,'currency':bad}).status_code==400
 print('Multi-currency OK')
 
-with patch('orders.merchant',return_value=True),patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as make,patch('stripe.checkout.Session.retrieve') as fetch,patch('stripe.checkout.Session.expire') as expire:
-    from stripe._stripe_object import StripeObject
-    pending=StripeObject.construct_from(dict(s,id='cs_live_pending',status='open',payment_status='unpaid',url='https://checkout.stripe.com/c/pay/example'),None)
+with patch('stripe.Account.retrieve',return_value=MagicMock(id='acct_1T4SvgCCSBhBJict')),patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as make,patch('stripe.checkout.Session.retrieve') as fetch,patch('stripe.checkout.Session.expire') as expire:
+    class Session(dict):
+        __getattr__=dict.__getitem__
+    pending=Session(s,id='cs_live_pending',status='open',payment_status='unpaid',url='https://checkout.stripe.com/c/pay/example')
     fetch.return_value=pending
     make.return_value=MagicMock(id='cs_live_new',url='https://checkout.stripe.com/c/pay/new')
     body=dict(device=code,order=pending.id)
