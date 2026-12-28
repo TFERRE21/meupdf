@@ -1,7 +1,7 @@
 name: Oolivo PDF Windows
 on:
   push:
-    branches: [desktop-windows-1, desktop-study-200]
+    branches: [desktop-windows-1, desktop-study-200, desktop-currency-210]
     paths: ['desktop/**', '.github/workflows/desktop.yml']
 permissions:
   contents: write
@@ -38,7 +38,7 @@ jobs:
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Q setup.iss
           if ($LASTEXITCODE) { throw "Setup failed" }
-          $p = Start-Process ".\out\Oolivo-PDF-Setup-2.0.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          $p = Start-Process ".\out\Oolivo-PDF-Setup-2.1.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode) { throw "Install failed" }
           $app = Start-Process "$env:LOCALAPPDATA\Programs\Oolivo PDF\OolivoPDF.exe" -PassThru
           Start-Sleep 6
@@ -54,19 +54,19 @@ jobs:
           if-no-files-found: error
 
       - name: Publish Windows downloads
-        if: github.ref_name == 'desktop-windows-1'
+        if: github.ref_name == 'desktop-currency-210'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -eu
           cd out
-          file=Oolivo-PDF-Setup-2.0.0.exe
-          tag="windows-2.0.0-${GITHUB_RUN_NUMBER}"
+          file=Oolivo-PDF-Setup-2.1.0.exe
+          tag="windows-2.1.0-${GITHUB_RUN_NUMBER}"
           sha=$(sha256sum "$file" | cut -d ' ' -f1)
-          gh release create "$tag" "$file" --target "$GITHUB_SHA" --latest=false --title "Oolivo PDF para Windows 2.0.0" --notes "Instalador para Windows x64. SHA-256 $sha"
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" --latest=false --title "Oolivo PDF para Windows 2.1.0" --notes "Instalador para Windows x64. SHA-256 $sha"
           cp "$file" Oolivo-PDF-Setup.exe
-          echo "{\"version\":\"2.0.0\",\"sha256\":\"$sha\",\"build\":$GITHUB_RUN_NUMBER}" > update.json
+          echo "{\"version\":\"2.1.0\",\"sha256\":\"$sha\",\"build\":$GITHUB_RUN_NUMBER}" > update.json
           if gh release view oolivo-windows >/dev/null 2>&1; then
             gh release upload oolivo-windows Oolivo-PDF-Setup.exe update.json --clobber
           else

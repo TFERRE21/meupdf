@@ -26,7 +26,13 @@ with tempfile.TemporaryDirectory() as folder:
     a.build();assert a.cv.find_withtag('buy') and a.cv.find_withtag('open')
     assert CHECKOUT.startswith('https://')
     import unittest.mock as mock
-    with mock.patch.object(a,'start_order') as go:a.buy.invoke();go.assert_called_once()
+    with mock.patch.object(a,'start_order') as go:
+        a.buy.invoke()
+        picker=root.grab_current()
+        buttons=[b for b in picker.winfo_children() if isinstance(b,tk.Button)]
+        assert len(buttons)==4
+        buttons[1].invoke()
+        go.assert_called_once_with('usd')
     assert pages_of('3, 1-2',3)==[2,0,1]
     assert pages_of('3-1',3)==[2,1,0]
     assert not a.buttons['Texto'][0].find_withtag('lock') and not a.buttons['Mover'][0].find_withtag('lock')
@@ -81,14 +87,14 @@ with tempfile.TemporaryDirectory() as folder:
     a.task=lambda work,cb:cb(work())
     with mock.patch.object(reader,'CHECKOUT','https://example.invalid'),mock.patch.object(reader,'remote') as api,mock.patch.object(webbrowser,'open',return_value=True) as show,mock.patch.object(mb,'showinfo'):
         api.side_effect=[dict(order='cs_live_example',url='https://checkout.stripe.com/c/pay/example'),dict(active=True,device=a.code)]
-        a.buy_now()
+        a.start_order('brl')
         show.assert_called_once_with('https://checkout.stripe.com/c/pay/example')
         assert a.pro and a.recover() and not a.buttons['Texto'][0].find_withtag('lock') and not a.actions[1][0].find_withtag('lock')
         api.side_effect=[dict(ended=True)]
         a.verify_order()
         assert not a.pro and not a.recover()
     root.destroy()
-assert newer({'version':'2.0.1','sha256':'0'*64})
+assert newer({'version':'2.1.1','sha256':'0'*64})
 assert not newer({'version':'1.2.0','sha256':'0'*64})
 assert not newer({'version':'2.0.0','sha256':'x'})
 print('Desktop tests OK')

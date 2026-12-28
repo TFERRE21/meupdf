@@ -8,7 +8,7 @@ attach_pdf(app,limit,'https://example.invalid')
 client=app.test_client()
 code='DEADBEEF12345678'
 charge=dict(paid=True,disputed=False,amount_refunded=0)
-s=dict(livemode=True,mode='payment',amount_total=1990,currency='brl',metadata={'app':'oolivo-win-pro'},client_reference_id=code,status='complete',payment_status='paid',payment_intent=dict(status='succeeded',amount_received=1990,latest_charge=charge))
+s=dict(livemode=True,mode='payment',amount_total=1990,currency='brl',metadata={'app':'oolivo-win-pro'},client_reference_id=code,status='complete',payment_status='paid',payment_intent=dict(currency='brl',status='succeeded',amount_received=1990,latest_charge=charge))
 def check():
     return client.post('/oolivo/status',json={'device':code,'order':'cs_live_example'}).get_json().get('active',False)
 with patch('stripe.checkout.Session.retrieve',return_value=s):
@@ -30,3 +30,19 @@ with patch('stripe.Account.retrieve'),patch('orders.hashlib.sha256') as hashed,p
     assert client.post('/oolivo/checkout',json={'device':'invalid'}).status_code==400
     assert create.call_count==1
 assert client.get('/oolivo/').status_code==200
+
+charge['amount_refunded']=0
+for cur,amount in [('brl',1990),('usd',990),('eur',990),('gbp',790)]:
+    with patch('orders.merchant',return_value=True),patch.object(stripe,'api_key','sk_live_mock'),patch('stripe.checkout.Session.create') as make:
+        make.return_value=MagicMock(id='cs_live_example',url='https://checkout.stripe.com/c/pay/example')
+        response=client.post('/oolivo/checkout',json={'device':code,'currency':cur,'amount':1})
+        assert response.json['currency']==cur
+        item=make.call_args.kwargs['line_items'][0]['price_data']
+        assert (item['currency'],item['unit_amount'])==(cur,amount)
+    with patch('stripe.checkout.Session.retrieve',return_value=s),patch.dict(s,currency=cur,amount_total=amount),patch.dict(s['payment_intent'],currency=cur,amount_received=amount):
+        assert check()
+        with patch.dict(s['payment_intent'],amount_received=amount-1):assert not check()
+        with patch.dict(charge,disputed=True):assert not check()
+for bad in ('xxx',[],None):
+    assert client.post('/oolivo/checkout',json={'device':code,'currency':bad}).status_code==400
+print('Multi-currency OK')

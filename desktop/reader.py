@@ -138,7 +138,7 @@ def valid(code,token,key=PUBLIC):
 
 
 import queue, threading, json, urllib.request, re, tempfile
-VERSION='2.0.0'
+VERSION='2.1.0'
 CHANNEL='https://github.com/TFERRE21/meupdf/releases/download/oolivo-windows/'
 def remote(url,body=None):
     req=urllib.request.Request(url,data=json.dumps(body).encode() if body else None,headers={'User-Agent':'Oolivo-PDF-Windows/'+VERSION,'Content-Type':'application/json','Cache-Control':'no-cache'})
@@ -183,7 +183,7 @@ class Reader(Study):
             b=tk.Button(p,text=label,command=cmd,bg=color,fg=fg,activebackground='#dce8ff',activeforeground=INK,relief='flat',cursor='hand2',padx=8,pady=7,bd=0,font=('Segoe UI',10,'bold'))
             b.pack(side=side,padx=2);return b
         self.mk=button
-        self.buy=button(self.top,'♛  Comprar Pro • R$ 19,90' if not self.pro else '✓  Pro ativo',self.buy_now,INK,'white','right')
+        self.buy=button(self.top,'♛  Comprar Pro' if not self.pro else '✓  Pro ativo',self.buy_now,INK,'white','right')
         self.actions=[]
         for label,short,glyph,cmd in [('Abrir PDF','Abrir','\ue8e5',self.open),('Salvar cópia','Salvar','\ue74e',self.save),('Imprimir','Imprimir','\ue749',self.print_pdf),('Converter','Converter','\ue8ab',self.converter),('Buscar','Buscar','\ue721',self.findtext),('Copiar','Copiar','\ue8c8',self.copy),('Ler em voz alta','Voz','\ue767',self.speak),('Tela cheia','F11','\ue740',self.toggle),('Mais','Mais','\ue712',self.more)]:
             c=tk.Canvas(self.top,height=38,highlightthickness=0,bg='white',cursor='hand2');c.pack(side='left',padx=1)
@@ -474,7 +474,7 @@ class Reader(Study):
         c.create_text(pad+68,end+65,text='Salve suas anotações' if self.pro else 'Pagamento único • Ativação automática',anchor='w',font=('Segoe UI',-13),fill='#304974')
         a=W-pad-16;w=208 if W>=740 else 154
         self.roundbox(c,a-w,end+35,a,end+77,8,BLUE,tag='buy')
-        c.create_text(a-w/2,end+56,text='✓  Pro ativo' if self.pro else 'Comprar por R$ 19,90 ↗' if W>=740 else 'Pro • R$ 19,90',font=('Segoe UI',-15,'bold'),fill='white',tags='buy')
+        c.create_text(a-w/2,end+56,text='✓  Pro ativo' if self.pro else 'Escolher moeda ↗' if W>=740 else 'Comprar Pro',font=('Segoe UI',-15,'bold'),fill='white',tags='buy')
         for tag,fn in [('open',self.open),('buy',self.buy_now)]:
             c.tag_bind(tag,'<Button-1>',lambda e,f=fn:f())
             c.tag_bind(tag,'<Enter>',lambda e:c.config(cursor='hand2'))
@@ -509,7 +509,31 @@ class Reader(Study):
         mb.showinfo('Pesquisa','Texto não localizado.')
     def buy_now(self):
         if self.pro or not CHECKOUT:return self.purchase()
-        self.start_order()
+        self.choose_currency()
+    def choose_currency(self):
+        if self.pro or getattr(self,'buying',False):return
+        parent=getattr(self,'dialog',None)
+        if not parent or not parent.winfo_exists():parent=self.r
+        win=tk.Toplevel(parent)
+        win.title('Oolivo PDF Pro')
+        win.configure(bg='white',padx=22,pady=18)
+        win.transient(parent)
+        win.grab_set()
+        def close():
+            win.destroy()
+            if parent!=self.r and parent.winfo_exists():parent.grab_set()
+        win.protocol('WM_DELETE_WINDOW',close)
+        win.bind('<Escape>',lambda e:close())
+        tk.Label(win,text='Escolha a moeda / Choose currency',bg='white',fg=INK,font=('Segoe UI',14,'bold')).pack()
+        tk.Label(win,text='Compra única por computador / One-time purchase per PC',bg='white',fg=INK).pack(pady=8)
+        for key,price in [('brl','BRL    R$ 19,90'),('usd','USD    US$ 9.90'),('eur','EUR    € 9,90'),('gbp','GBP    £ 7.90')]:
+            def go(cur=key):
+                close()
+                self.start_order(cur)
+            tk.Button(win,text=price,command=go,bg=BLUE,fg='white',font=('Segoe UI',11,'bold'),pady=7,relief='flat',cursor='hand2').pack(fill='x',pady=3)
+        tk.Label(win,text='Stripe • Ativação automática / Automatic activation',bg='white',fg=INK).pack(pady=6)
+        if self.order.exists():
+            tk.Label(win,text='Trocar de moeda cancela o link de pagamento anterior.',bg='white',fg=INK).pack()
     def paid(self,result):
         if not result or result.get('active') is not True or result.get('device')!=self.code:return False
         import win32crypt, time
@@ -542,19 +566,21 @@ class Reader(Study):
             if data and data.get('ended'):
                 self.order.unlink(missing_ok=True);self.receipt.unlink(missing_ok=True)
                 if not self.manual:
-                    self.pro=False;self.buy.config(text='Comprar Pro • R$ 19,90');self.badge.config(text='Licença e suporte');self.demo=False;self.refresh_plan()
+                    self.pro=False;self.buy.config(text='Comprar Pro');self.badge.config(text='Licença e suporte');self.demo=False;self.refresh_plan()
                 return
             if n>0:self.r.after(6000,lambda:self.verify_order(n-1))
             else:self.status.config(text='Clique em Pro para verificar')
         self.task(work,cb)
-    def start_order(self):
+    def start_order(self,currency="brl"):
         if getattr(self,'buying',False):return
         self.buying=True;self.status.config(text='Abrindo pagamento…')
         def work():
-            return remote(CHECKOUT+'/checkout',{'device':self.code,'order':self.order.read_text() if self.order.exists() else ''})
+            return remote(CHECKOUT+'/checkout',{'currency':currency,'device':self.code,'order':self.order.read_text() if self.order.exists() else ''})
         def cb(data):
             self.buying=False;self.status.config(text='')
             if self.paid(data):return
+            if data and data.get('url') and data.get('currency','brl')!=currency:
+                mb.showinfo('Oolivo PDF','Moeda indisponível no servidor. Nenhuma cobrança foi feita.');return
             if not data or not data.get('url','').startswith('https://checkout.stripe.com/') or not re.fullmatch('cs_live_[A-Za-z0-9_]+',data.get('order','')):
                 mb.showinfo('Compra','Pagamento online indisponível. Solicite a licença por e-mail.');return
             self.order.parent.mkdir(parents=True,exist_ok=True);self.order.write_text(data['order'])
@@ -598,7 +624,7 @@ class Reader(Study):
         d=tk.Toplevel(self.r);self.dialog=d;d.title('Oolivo PDF Pro');d.transient(self.r);d.grab_set();d.configure(bg='white')
         head=tk.Frame(d,bg=INK,padx=24,pady=16);head.pack(fill='x')
         tk.Label(head,text='OOLIVO     /     WINDOWS',bg=INK,fg='#9ecaff',font=('Segoe UI',9,'bold')).pack(anchor='w')
-        tk.Label(head,text='Editor Pro    •    R$ 19,90',bg=INK,fg='white',font=('Segoe UI',19,'bold')).pack(anchor='w')
+        tk.Label(head,text='Editor Pro',bg=INK,fg='white',font=('Segoe UI',19,'bold')).pack(anchor='w')
         tk.Label(head,text='Compra única para um computador',bg=INK,fg='white').pack(anchor='w')
         panel=tk.Frame(d,bg='white',padx=24,pady=14);panel.pack(fill='both')
         def label(s):tk.Label(panel,text=s,bg='white',fg=INK,wraplength=400,justify='left').pack(anchor='w',pady=4)
@@ -612,7 +638,7 @@ class Reader(Study):
         def line(text,cmd,bg=BLUE,fg='white'):
             tk.Button(panel,text=text,command=cmd,bg=bg,fg=fg,relief='flat',cursor='hand2',pady=7,font=('Segoe UI',10,'bold')).pack(fill='x',pady=3)
         if CHECKOUT:
-            line('Comprar com Stripe  ↗',self.start_order)
+            line('Escolher moeda • Stripe  ↗',self.choose_currency)
         line('Suporte e licença por e-mail',contact,'#e9efff',BLUE)
         label(SUPPORT+'   •   Informe o código acima.')
         label('Já comprou? Cole sua licença aqui.')
