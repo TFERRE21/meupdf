@@ -600,25 +600,7 @@ class Reader(Study):
             callback(result)
         threading.Thread(target=run,daemon=True).start();poll()
     def update(self,manual=True):
-        if getattr(self,'checking',False):return
-        self.checking=True
-        def finish(path):
-            self.checking=False
-            if not path:mb.showerror('Atualização','Falha no download ou na conferência do arquivo. Tente novamente.');return
-            if mb.askyesno('Oolivo PDF','Download conferido. Fechar o programa e iniciar o instalador?') and self.discard():
-                os.startfile(path);self.r.destroy()
-        def offer(item):
-            self.checking=False
-            if item is None:
-                if manual:mb.showwarning('Atualização','Não foi possível consultar novas versões.')
-                return
-            if item and mb.askyesno('Atualização','Versão '+item['version']+' disponível. Baixar agora?'):
-                self.checking=True;self.task(lambda:download(item),finish)
-            elif manual and not item:mb.showinfo('Oolivo PDF','Você já está na versão '+VERSION+'.')
-        def check():
-            data=remote(CHANNEL+'update.json')
-            return data if newer(data) else {}
-        self.task(check,offer)
+        if manual:mb.showinfo('Oolivo PDF','Para atualizar, abra a Biblioteca da Microsoft Store e procure atualizações.')
     def purchase(self,preview=False):
         if self.pro:mb.showinfo('Oolivo Pro','Licença ativa neste computador.\nCódigo '+self.code);return
         d=tk.Toplevel(self.r);self.dialog=d;d.title('Oolivo PDF Pro');d.transient(self.r);d.grab_set();d.configure(bg='white')
@@ -874,5 +856,5 @@ if __name__=='__main__':
     app=Reader(root)
     app.cv.drop_target_register(DND_FILES);app.cv.dnd_bind('<<Drop>>',app.drop)
     if len(sys.argv)>1:root.after(200,lambda:app.open(sys.argv[1]))
-    root.after(3500,lambda:app.update(False))
+
     root.mainloop()
